@@ -1,0 +1,26 @@
+{
+  "name": "@larkspur/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "larkspur-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node20 --external:@modelcontextprotocol/sdk --external:zod --outfile=dist/cli.js"
+  },
+  "dependencies": {
+    "@larkspur/ai": "*",
+    "@larkspur/ir": "*",
+    "@larkspur/target-generic": "*",
+    "@larkspur/target-minimax-h3": "*",
+    "@modelcontextprotocol/sdk": "^1.7.0",
+    "zod": "^3.24.2"
+  }
+}
