@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import electronPath from "electron";
+import { createServer } from "vite";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(here, "..");
@@ -14,36 +15,39 @@ const runNode = (script) =>
 
 await runNode(path.join(here, "build-electron.mjs"));
 
-const viteProc = spawn(
-  process.platform === "win32" ? "npm.cmd" : "npm",
-  ["run", "dev:web"],
-  { cwd: desktopRoot, stdio: "inherit" },
-);
+const viteServer = await createServer({
+  root: desktopRoot,
+  configFile: path.join(desktopRoot, "vite.config.ts"),
+});
+await viteServer.listen();
+viteServer.printUrls();
 
-async function waitForVite(url, timeoutMs = 20000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return;
-    } catch {
-      // retry
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  throw new Error(`Timed out waiting for Vite at ${url}`);
-}
+const devUrl = viteServer.resolvedUrls?.local?.[0] ?? "http://localhost:5173";
 
-const devUrl = "http://localhost:5173";
-await waitForVite(devUrl);
+const electronEnv = { ...process.env, LARKSPUR_DEV_URL: devUrl };
+delete electronEnv.ELECTRON_RUN_AS_NODE;
 
 const electronProc = spawn(String(electronPath), ["."], {
   cwd: desktopRoot,
   stdio: "inherit",
-  env: { ...process.env, LARKSPUR_DEV_URL: devUrl },
+  env: electronEnv,
 });
 
-electronProc.on("exit", () => {
-  viteProc.kill();
-  process.exit(0);
+let shuttingDown = false;
+const shutdown = async (code = 0) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (!electronProc.killed) electronProc.kill();
+  await viteServer.close();
+  process.exit(code);
+};
+
+electronProc.on("exit", (code) => {
+  void shutdown(code ?? 0);
+});
+process.on("SIGINT", () => {
+  void shutdown(0);
+});
+process.on("SIGTERM", () => {
+  void shutdown(0);
 });
