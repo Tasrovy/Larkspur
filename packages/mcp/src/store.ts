@@ -7,6 +7,7 @@ import {
   TargetRegistry,
   type ProjectIR,
 } from "@larkspur/ir";
+import { importFromBuffer } from "@larkspur/formats";
 import { minimaxH3Target } from "@larkspur/target-minimax-h3";
 import { genericCinematicTarget } from "@larkspur/target-generic";
 import { loadSkillsFromDirectories } from "@larkspur/ai/node";
@@ -36,26 +37,43 @@ export class ProjectWorkspace {
 
     if (options.initialProject) {
       this.project = structuredClone(options.initialProject);
-    } else if (this.projectPath && fs.existsSync(this.projectPath)) {
-      this.project = this.readProjectFile(this.projectPath);
+    } else if (
+      this.projectPath &&
+      fs.existsSync(this.projectPath) &&
+      this.projectPath.toLowerCase().endsWith(".json")
+    ) {
+      this.project = this.readSyncJsonFallback(this.projectPath);
     } else {
       this.project = createDemoProject();
     }
   }
 
-  private readProjectFile(filePath: string): ProjectIR {
+  private readSyncJsonFallback(filePath: string): ProjectIR {
     const raw = fs.readFileSync(filePath, "utf8");
     return loadProjectFromUnknownJson(JSON.parse(raw));
   }
 
-  loadFromFile(filePath: string): ProjectIR {
+  async loadFromFile(
+    filePath: string,
+    options?: { mergeSubtitles?: boolean; fps?: number },
+  ): Promise<{ project: ProjectIR; format: string; note: string }> {
     const resolved = path.resolve(filePath);
     if (!fs.existsSync(resolved)) {
       throw new Error(`Project file does not exist: ${resolved}`);
     }
-    this.project = this.readProjectFile(resolved);
-    this.projectPath = resolved;
-    return this.project;
+    const bytes = new Uint8Array(fs.readFileSync(resolved));
+    const res = await importFromBuffer({
+      filename: resolved,
+      data: bytes,
+      currentProject: this.project,
+      mergeSubtitles: options?.mergeSubtitles,
+      fps: options?.fps,
+    });
+    this.project = res.project;
+    if (res.format === "larkspur-json") {
+      this.projectPath = resolved;
+    }
+    return { project: this.project, format: res.format, note: res.note };
   }
 
   updateProject(mutator: (draft: ProjectIR) => void): ProjectIR {

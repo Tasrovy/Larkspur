@@ -9,6 +9,7 @@
 ```text
 packages/
 ├── ir/                  # @larkspur/ir — 模型无关导演中间表示、校验器、旧 .h3proj.json 导入器、TargetRegistry
+├── formats/             # @larkspur/formats — 全格式编解码器（.larkspur/.h3proj ZIP、YAML、SRT、VTT、Fountain、CMX3600 EDL、OTIO、MD、CSV、TXT）
 ├── target-minimax-h3/   # @larkspur/target-minimax-h3 — MiniMax H3 编译器（24fps、17k+5 对齐、Ref2VA 六段/FL、多段潜空间锁定规划、ComfyUI 交付包）
 ├── target-generic/      # @larkspur/target-generic — 模型无关通用影视编译器（Narrative / Storyboard Markdown / Structured JSON）
 ├── ai/                  # @larkspur/ai — 多提供商 LLM 客户端（OpenAI-compatible / Anthropic / Gemini）、SSE 流式解析、Skill 加载与结构化语义上下文
@@ -69,6 +70,13 @@ npm run build
 - **Resources**：`larkspur://project/current`、`larkspur://targets`、`larkspur://compiled/{targetId}`、`larkspur://skills`
 - **Tools**：`larkspur_load_project`、`larkspur_get_project_summary`、`larkspur_list_targets`、`larkspur_compile_project`、`larkspur_get_ai_context`、`larkspur_upsert_character`、`larkspur_upsert_clip`、`larkspur_delete_clip`、`larkspur_apply_prompt_overrides`、`larkspur_export_bundle`
 - **Prompts**：`assemble_video_prompts`（将完整工程 IR、目标模型物理约束、原生草稿与 Skill 规范直接交给外部 AI 组装）
+
+## 支持的文件格式
+
+- **工程与自包含归档**：`.larkspur.json`（读写）、`.larkspur`（含内嵌媒体资源的 ZIP 单文件归档，读写）、旧版 `.h3proj` ZIP / `.h3proj.json`（导入）、`.yaml` / `.yml`（读写）
+- **字幕、剧本与非编剪辑交换**：`.srt`（读写/合并到台词轨）、`.vtt`（WebVTT，读写/合并）、`.fountain`（标准剧本，读写）、`.edl`（CMX 3600，对接 Premiere Pro / 达芬奇，读写）、`.otio`（OpenTimelineIO JSON，读写）
+- **编译交付与制片表**：`.larkjob.json`（目标模型编译交付包）、`.txt`（纯提示词）、`.md`（导演分镜与提示词文档）、`.csv`（镜头与轨道排期表）
+- **媒体素材（支持直接拖入窗口入库）**：图片（`png`/`jpg`/`jpeg`/`webp`/`bmp`/`tif`/`tiff`/`gif`/`avif`）、视频（`mp4`/`mov`/`webm`/`mkv`/`avi`/`m4v`）、音频（`wav`/`mp3`/`flac`/`ogg`/`m4a`/`aac`/`aiff`/`opus`）
 
 ## 与 ComfyUI 的解耦协作
 

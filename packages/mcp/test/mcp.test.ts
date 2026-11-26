@@ -75,7 +75,35 @@ describe("@larkspur/mcp", () => {
     expect(bundleOnDisk.format).toBe("larkspur-compiled-job");
     expect(bundleOnDisk.targetId).toBe("minimax-h3");
 
-    // 5. Prompts: assemble_video_prompts
+    // 5. Multi-format import/export tools + formats resource
+    const formatsRes = await client.readResource({ uri: "larkspur://formats" });
+    const formatsText = "text" in formatsRes.contents[0] ? formatsRes.contents[0].text : "{}";
+    expect(formatsText).toContain("larkspur-archive");
+    expect(formatsText).toContain("otio");
+
+    const edlOut = await client.callTool({
+      name: "larkspur_export_format",
+      arguments: { format: "edl", targetId: "minimax-h3" },
+    });
+    expect(edlOut.isError).toBeFalsy();
+    const edlPayload = JSON.parse((edlOut.content as Array<{ type: string; text: string }>)[0].text) as {
+      format: string;
+      content: string;
+    };
+    expect(edlPayload.format).toBe("edl");
+    expect(edlPayload.content).toContain("FCM: NON-DROP FRAME");
+
+    const srtImport = await client.callTool({
+      name: "larkspur_import_format",
+      arguments: {
+        filename: "extra.srt",
+        mergeSubtitles: true,
+        content: "1\n00:00:00,200 --> 00:00:02,000\nKai: Keep moving.\n",
+      },
+    });
+    expect(srtImport.isError).toBeFalsy();
+
+    // 6. Prompts: assemble_video_prompts
     const prompts = await client.listPrompts();
     expect(prompts.prompts.map((p) => p.name)).toContain("assemble_video_prompts");
     const promptResult = await client.getPrompt({

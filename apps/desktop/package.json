@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@larkspur/ai": "*",
+    "@larkspur/formats": "*",
     "@larkspur/ir": "*",
     "@larkspur/target-generic": "*",
     "@larkspur/target-minimax-h3": "*",

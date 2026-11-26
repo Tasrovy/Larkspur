@@ -15,6 +15,14 @@ import {
   BUILTIN_DEFAULT_SKILL,
   parseAIAssemblyResponse,
 } from "@larkspur/ai";
+import {
+  EXPORT_FORMAT_CATALOG,
+  exportToFormat,
+  IMPORT_FORMAT_CATALOG,
+  importFromBuffer,
+  type ExportFormatId,
+  type ImportFormatId,
+} from "@larkspur/formats";
 import { ProjectWorkspace, type ProjectWorkspaceOptions } from "./store.js";
 
 export interface LarkspurMcpServerHandle {
@@ -144,24 +152,145 @@ export function createLarkspurMcpServer(
     },
   );
 
+  server.registerResource(
+    "supported-formats",
+    "larkspur://formats",
+    {
+      title: "Supported Import & Export File Formats",
+      description: "Catalog of all project, subtitle, screenplay, NLE, and deliverable formats supported by Larkspur.",
+      mimeType: "application/json",
+    },
+    async () => ({
+      contents: [
+        {
+          uri: "larkspur://formats",
+          mimeType: "application/json",
+          text: JSON.stringify(
+            { importFormats: IMPORT_FORMAT_CATALOG, exportFormats: EXPORT_FORMAT_CATALOG },
+            null,
+            2,
+          ),
+        },
+      ],
+    }),
+  );
+
   // --- Tools ---
   server.registerTool(
     "larkspur_load_project",
     {
-      title: "Load Larkspur or Legacy H3 Project",
-      description: "Load a .larkspur.json or legacy .h3proj.json file into the active MCP workspace.",
+      title: "Load Project or External Timeline Format",
+      description:
+        "Load a .larkspur, .larkspur.json, .h3proj, .h3proj.json, .yaml, .srt, .vtt, .fountain, .edl, or .otio file into the active MCP workspace.",
       inputSchema: {
-        path: z.string().min(1).describe("Absolute or relative path to the project JSON file"),
+        path: z.string().min(1).describe("Absolute or relative path to the file"),
+        mergeSubtitles: z.boolean().optional().describe("When loading SRT/VTT, merge speech clips into current project"),
       },
     },
-    async ({ path: projectFilePath }) => {
-      const loaded = workspace.loadFromFile(projectFilePath);
+    async ({ path: projectFilePath, mergeSubtitles }) => {
+      const loaded = await workspace.loadFromFile(projectFilePath, { mergeSubtitles });
       return jsonText({
         loadedPath: workspace.projectPath,
-        project: loaded.project,
-        characterCount: loaded.characters.length,
-        trackCount: loaded.tracks.length,
-        assetCount: loaded.assets.length,
+        format: loaded.format,
+        note: loaded.note,
+        project: loaded.project.project,
+        characterCount: loaded.project.characters.length,
+        trackCount: loaded.project.tracks.length,
+        assetCount: loaded.project.assets.length,
+      });
+    },
+  );
+
+  server.registerTool(
+    "larkspur_import_format",
+    {
+      title: "Import Inline Text Format (YAML / SRT / VTT / Fountain / EDL / OTIO)",
+      description: "Import raw text content in YAML, SRT, VTT, Fountain, EDL, OTIO, or JSON format into the workspace.",
+      inputSchema: {
+        filename: z.string().min(1).describe("Filename with extension, e.g. dialogue.srt or script.fountain"),
+        content: z.string().min(1).describe("Raw text content of the file"),
+        format: z
+          .enum(["larkspur-json", "h3proj-json", "yaml", "srt", "vtt", "fountain", "edl", "otio"])
+          .optional(),
+        mergeSubtitles: z.boolean().optional(),
+      },
+    },
+    async ({ filename, content, format, mergeSubtitles }) => {
+      const res = await importFromBuffer({
+        filename,
+        data: content,
+        format: format as ImportFormatId | undefined,
+        currentProject: workspace.project,
+        mergeSubtitles,
+      });
+      workspace.project = res.project;
+      workspace.saveIfBound();
+      return jsonText({
+        format: res.format,
+        mode: res.mode,
+        note: res.note,
+        project: res.project.project,
+        characterCount: res.project.characters.length,
+        trackCount: res.project.tracks.length,
+      });
+    },
+  );
+
+  server.registerTool(
+    "larkspur_export_format",
+    {
+      title: "Export Project or Prompts to Any Supported Format",
+      description:
+        "Export the active project to larkspur-json, larkspur-archive, yaml, larkjob-json, prompts-txt, storyboard-md, shotlist-csv, srt, vtt, fountain, edl, or otio.",
+      inputSchema: {
+        format: z.enum([
+          "larkspur-json",
+          "larkspur-archive",
+          "yaml",
+          "larkjob-json",
+          "prompts-txt",
+          "storyboard-md",
+          "shotlist-csv",
+          "srt",
+          "vtt",
+          "fountain",
+          "edl",
+          "otio",
+        ]),
+        targetId: z.string().optional().describe("Target ID for compiled outputs"),
+        outputPath: z.string().optional().describe("Optional filesystem path to write the exported file"),
+      },
+    },
+    async ({ format, targetId, outputPath }) => {
+      const resolvedId = targetId || workspace.project.project.defaultTargetId;
+      const target = workspace.registry.require(resolvedId);
+      const compiled = target.compile(workspace.project);
+      const bundle = target.exportBundle(workspace.project, compiled);
+      const exported = await exportToFormat({
+        format: format as ExportFormatId,
+        project: workspace.project,
+        compiled,
+        bundle,
+      });
+
+      let writtenPath: string | null = null;
+      if (outputPath) {
+        writtenPath = path.resolve(outputPath);
+        fs.mkdirSync(path.dirname(writtenPath), { recursive: true });
+        if (typeof exported.data === "string") {
+          fs.writeFileSync(writtenPath, exported.data, "utf8");
+        } else {
+          fs.writeFileSync(writtenPath, exported.data);
+        }
+      }
+
+      return jsonText({
+        format: exported.format,
+        extension: exported.extension,
+        binary: exported.binary,
+        byteLength: typeof exported.data === "string" ? Buffer.byteLength(exported.data, "utf8") : exported.data.byteLength,
+        writtenPath,
+        content: typeof exported.data === "string" ? exported.data : undefined,
       });
     },
   );

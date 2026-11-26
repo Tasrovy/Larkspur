@@ -319,9 +319,9 @@ export const McpPanel: React.FC = () => {
         compile for any video target, validate overrides, and export ComfyUI job bundles.
       </p>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-        <span className="badge accent">Resources: project/current, targets, compiled/{"{targetId}"}, skills</span>
+        <span className="badge accent">Resources: project/current, targets, compiled/{"{targetId}"}, skills, formats</span>
         <span className="badge teal">
-          10 Tools: compile, ai_context, upsert_character/clip, apply_overrides, export_bundle
+          12 Tools: compile, ai_context, upsert_character/clip, apply_overrides, import/export_format, export_bundle
         </span>
         <span className="badge">Prompt: assemble_video_prompts</span>
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
   Download,
   FilePlus2,
   FolderOpen,
@@ -12,7 +13,13 @@ import {
   Undo2,
   Wand2,
 } from "lucide-react";
-import { loadProjectFromUnknownJson, type AspectRatio, type PromptLanguage } from "@larkspur/ir";
+import type { AspectRatio, PromptLanguage } from "@larkspur/ir";
+import {
+  EXPORT_FORMAT_CATALOG,
+  exportToFormat,
+  importFromBuffer,
+  type ExportFormatId,
+} from "@larkspur/formats";
 import { targetRegistry, useProjectStore } from "../store/useProjectStore";
 import {
   ALL_PANEL_IDS,
@@ -26,8 +33,10 @@ const ASPECT_OPTIONS: AspectRatio[] = ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2
 
 export const TopBar: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const panelsMenuRef = useRef<HTMLDivElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const [panelsOpen, setPanelsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const {
     project,
@@ -54,23 +63,30 @@ export const TopBar: React.FC = () => {
   const targets = targetRegistry.list();
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!panelsOpen && !exportOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
+      if (panelsOpen && panelsMenuRef.current && !panelsMenuRef.current.contains(e.target as Node)) {
+        setPanelsOpen(false);
+      }
+      if (exportOpen && exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
       }
     };
     window.addEventListener("mousedown", onPointerDown);
     return () => window.removeEventListener("mousedown", onPointerDown);
-  }, [menuOpen]);
+  }, [panelsOpen, exportOpen]);
 
   const handleOpen = async () => {
     if (window.larkspur) {
       try {
-        const res = await window.larkspur.openProject();
-        if (res) replaceProject(res.project, res.filePath, `Opened ${res.filePath}`);
+        const res = await window.larkspur.openProject({
+          currentProject: project,
+          mergeSubtitles: false,
+          fps: compileOutcome.compiled?.fps ?? 24,
+        });
+        if (res) replaceProject(res.project, res.filePath, res.note);
       } catch (err) {
-        setStatusMessage(`Open failed: ${err instanceof Error ? err.message : String(err)}`);
+        setStatusMessage(`Open/Import failed: ${err instanceof Error ? err.message : String(err)}`);
       }
       return;
     }
@@ -82,9 +98,15 @@ export const TopBar: React.FC = () => {
     event.target.value = "";
     if (!file) return;
     try {
-      const text = await file.text();
-      const loaded = loadProjectFromUnknownJson(JSON.parse(text));
-      replaceProject(loaded, file.name, `Imported ${file.name}`);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const res = await importFromBuffer({
+        filename: file.name,
+        data: bytes,
+        currentProject: project,
+        mergeSubtitles: false,
+        fps: compileOutcome.compiled?.fps ?? 24,
+      });
+      replaceProject(res.project, res.format === "larkspur-json" ? file.name : null, res.note);
     } catch (err) {
       setStatusMessage(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -100,39 +122,58 @@ export const TopBar: React.FC = () => {
       }
       return;
     }
-    const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(project.project.name || "project").replace(/[^a-zA-Z0-9_-]+/g, "_")}.larkspur.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatusMessage("Downloaded .larkspur.json project file.");
+    await handleExportFormat("larkspur-json");
   };
 
-  const handleExportBundle = async () => {
-    if (!compileOutcome.bundle) {
-      setStatusMessage("Cannot export: resolve validation errors first.");
+  const handleExportFormat = async (format: ExportFormatId) => {
+    setExportOpen(false);
+    if ((format === "larkjob-json" || format === "prompts-txt" || format === "storyboard-md") && !compileOutcome.compiled) {
+      setStatusMessage("Cannot export compiled output: resolve validation errors first.");
       return;
     }
     if (window.larkspur) {
       try {
-        const res = await window.larkspur.exportBundle(compileOutcome.bundle, project.project.name);
-        if (res) setStatusMessage(`Exported compiled bundle to ${res.filePath}`);
+        const res = await window.larkspur.exportFormat({
+          format,
+          project,
+          compiled: compileOutcome.compiled,
+          bundle: compileOutcome.bundle,
+          projectFilePath: filePath,
+        });
+        if (res) setStatusMessage(`Exported ${format} to ${res.filePath}`);
       } catch (err) {
         setStatusMessage(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
       }
       return;
     }
-    const blob = new Blob([JSON.stringify(compileOutcome.bundle, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(project.project.name || "larkspur").replace(/[^a-zA-Z0-9_-]+/g, "_")}.${activeTargetId}.larkjob.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatusMessage("Downloaded compiled .larkjob.json bundle.");
+    try {
+      const exported = await exportToFormat({
+        format,
+        project,
+        compiled: compileOutcome.compiled,
+        bundle: compileOutcome.bundle,
+      });
+      const blobPart: BlobPart =
+        typeof exported.data === "string"
+          ? exported.data
+          : new Uint8Array(exported.data);
+      const blob = new Blob([blobPart], { type: exported.mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const safeName = (project.project.name || "larkspur").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      a.download = `${safeName}.${exported.extension}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMessage(`Downloaded ${safeName}.${exported.extension}`);
+    } catch (err) {
+      setStatusMessage(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
+
+  const projectFormats = EXPORT_FORMAT_CATALOG.filter((f) => f.category === "project");
+  const deliverableFormats = EXPORT_FORMAT_CATALOG.filter((f) => f.category === "deliverable");
+  const exchangeFormats = EXPORT_FORMAT_CATALOG.filter((f) => f.category === "exchange");
 
   return (
     <header className="topbar">
@@ -190,12 +231,12 @@ export const TopBar: React.FC = () => {
       </div>
 
       <div className="topbar-group">
-        <div ref={menuRef} className="popover-anchor">
-          <button onClick={() => setMenuOpen((v) => !v)} title="Show / Hide Panels & Reset Layout">
+        <div ref={panelsMenuRef} className="popover-anchor">
+          <button onClick={() => setPanelsOpen((v) => !v)} title="Show / Hide Panels & Reset Layout">
             <LayoutGrid size={13} />
             Panels
           </button>
-          {menuOpen && (
+          {panelsOpen && (
             <div className="popover-menu">
               <div className="popover-header">
                 <span>Toggle Panels</span>
@@ -293,20 +334,78 @@ export const TopBar: React.FC = () => {
         <button onClick={loadDemoProject} title="Load Demo Project">
           <Wand2 size={13} />
         </button>
-        <button onClick={handleOpen} title="Open .larkspur.json or Import legacy .h3proj.json">
+        <button
+          onClick={handleOpen}
+          title="Open / Import (.larkspur, .json, .h3proj, .yaml, .srt, .vtt, .fountain, .edl, .otio)"
+        >
           <FolderOpen size={13} />
+          Import
         </button>
-        <button onClick={handleSave} title="Save .larkspur.json">
+        <button onClick={handleSave} title="Save Project (.larkspur.json / .larkspur / .yaml)">
           <Save size={13} />
         </button>
-        <button className="primary" onClick={handleExportBundle} title="Export Compiled .larkjob.json Bundle">
-          <Download size={13} />
-          Export
-        </button>
+
+        <div ref={exportMenuRef} className="popover-anchor">
+          <button
+            className="primary"
+            onClick={() => setExportOpen((v) => !v)}
+            title="Export in multiple project, deliverable, subtitle, screenplay, and NLE formats"
+          >
+            <Download size={13} />
+            Export
+            <ChevronDown size={12} />
+          </button>
+          {exportOpen && (
+            <div className="popover-menu" style={{ width: 292 }}>
+              <div className="popover-header">
+                <span>Deliverables & Prompts</span>
+              </div>
+              {deliverableFormats.map((fmt) => (
+                <button
+                  key={fmt.id}
+                  className="popover-item"
+                  onClick={() => void handleExportFormat(fmt.id as ExportFormatId)}
+                  title={fmt.description}
+                >
+                  <span>{fmt.label}</span>
+                </button>
+              ))}
+
+              <div className="popover-header" style={{ marginTop: 6 }}>
+                <span>Project & Portable Archives</span>
+              </div>
+              {projectFormats.map((fmt) => (
+                <button
+                  key={fmt.id}
+                  className="popover-item"
+                  onClick={() => void handleExportFormat(fmt.id as ExportFormatId)}
+                  title={fmt.description}
+                >
+                  <span>{fmt.label}</span>
+                </button>
+              ))}
+
+              <div className="popover-header" style={{ marginTop: 6 }}>
+                <span>NLE, Subtitle & Screenplay Exchange</span>
+              </div>
+              {exchangeFormats.map((fmt) => (
+                <button
+                  key={fmt.id}
+                  className="popover-item"
+                  onClick={() => void handleExportFormat(fmt.id as ExportFormatId)}
+                  title={fmt.description}
+                >
+                  <span>{fmt.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,.larkspur"
+          accept=".larkspur,.json,.h3proj,.yaml,.yml,.srt,.vtt,.fountain,.edl,.otio"
           style={{ display: "none" }}
           onChange={handleBrowserFile}
         />

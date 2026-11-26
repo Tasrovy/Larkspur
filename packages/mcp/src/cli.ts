@@ -24,10 +24,13 @@ async function main(): Promise<void> {
   const { projectPath, skillDirs } = parseArgs(process.argv.slice(2));
   const here = path.dirname(fileURLToPath(import.meta.url));
   const repoSkills = path.resolve(here, "../../../skills");
-  const { server } = createLarkspurMcpServer({
+  const { server, workspace } = createLarkspurMcpServer({
     projectPath,
     skillDirectories: [...skillDirs, repoSkills],
   });
+  if (projectPath && !projectPath.toLowerCase().endsWith(".json")) {
+    await workspace.loadFromFile(projectPath);
+  }
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("[larkspur-mcp] stdio MCP server connected");

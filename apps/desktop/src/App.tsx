@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { detectImportFormat, detectMediaKind, importFromBuffer } from "@larkspur/formats";
 import { TopBar } from "./components/TopBar";
 import { AssetsPanel, CastPanel, WorldPanel } from "./components/LibraryPanels";
 import { TimelineStage } from "./components/TimelineStage";
@@ -10,9 +11,22 @@ import { useLayoutStore } from "./layout/useLayoutStore";
 import { useProjectStore } from "./store/useProjectStore";
 
 export const App: React.FC = () => {
-  const { statusMessage, filePath, activeTargetId, loadSkills, undo, redo, togglePlayback } =
-    useProjectStore();
-  const { toggleMaximizePanel, focusedPanel, presetId } = useLayoutStore();
+  const {
+    project,
+    statusMessage,
+    filePath,
+    activeTargetId,
+    compileOutcome,
+    loadSkills,
+    undo,
+    redo,
+    togglePlayback,
+    replaceProject,
+    addAsset,
+    setStatusMessage,
+  } = useProjectStore();
+  const { toggleMaximizePanel, focusedPanel, presetId, draggingPanel, focusOrOpenPanel } = useLayoutStore();
+  const [fileDropActive, setFileDropActive] = useState(false);
 
   useEffect(() => {
     void loadSkills();
@@ -46,6 +60,77 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [undo, redo, toggleMaximizePanel, togglePlayback]);
 
+  const handleWindowDragOver = (e: React.DragEvent) => {
+    if (draggingPanel) return;
+    if (e.dataTransfer.types.includes("Files")) {
+      e.preventDefault();
+      setFileDropActive(true);
+    }
+  };
+
+  const handleWindowDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget === e.target) {
+      setFileDropActive(false);
+    }
+  };
+
+  const handleWindowDrop = async (e: React.DragEvent) => {
+    setFileDropActive(false);
+    if (draggingPanel) return;
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (files.length === 0) return;
+    e.preventDefault();
+
+    let addedMediaCount = 0;
+    for (const file of files) {
+      const mediaKind = detectMediaKind(file.name);
+      if (mediaKind) {
+        const diskPath = window.larkspur?.getPathForFile(file) || file.name;
+        addAsset({ name: file.name, kind: mediaKind, path: diskPath });
+        addedMediaCount += 1;
+        continue;
+      }
+
+      const importFmt = detectImportFormat(file.name);
+      if (importFmt) {
+        const mergeSubtitles = importFmt === "srt" || importFmt === "vtt";
+        try {
+          const diskPath = window.larkspur?.getPathForFile(file);
+          if (window.larkspur && diskPath) {
+            const res = await window.larkspur.importPath({
+              filePath: diskPath,
+              currentProject: project,
+              mergeSubtitles,
+              fps: compileOutcome.compiled?.fps ?? 24,
+            });
+            replaceProject(res.project, res.filePath, res.note);
+          } else {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const res = await importFromBuffer({
+              filename: file.name,
+              data: bytes,
+              currentProject: project,
+              mergeSubtitles,
+              fps: compileOutcome.compiled?.fps ?? 24,
+            });
+            replaceProject(res.project, res.format === "larkspur-json" ? file.name : null, res.note);
+          }
+          return;
+        } catch (err) {
+          setStatusMessage(`Drop import failed (${file.name}): ${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+      }
+    }
+
+    if (addedMediaCount > 0) {
+      focusOrOpenPanel("assets");
+      setStatusMessage(`Imported ${addedMediaCount} media asset(s) via drag & drop.`);
+    } else {
+      setStatusMessage(`Unsupported file dropped: ${files[0].name}`);
+    }
+  };
+
   const renderPanel = useCallback((panelId: PanelId) => {
     switch (panelId) {
       case "cast":
@@ -70,7 +155,12 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="studio-shell">
+    <div
+      className="studio-shell"
+      onDragOver={handleWindowDragOver}
+      onDragLeave={handleWindowDragLeave}
+      onDrop={(e) => void handleWindowDrop(e)}
+    >
       <TopBar />
       <main className="workspace-main">
         <DockWorkspace renderPanel={renderPanel} />
@@ -80,9 +170,21 @@ export const App: React.FC = () => {
         <span>
           {window.larkspur ? "Electron Desktop" : "Web Preview"} · Layout: {presetId} · Active: {focusedPanel} ·
           Target: {activeTargetId}
-          {filePath ? ` · ${filePath}` : ""} · Press ` to maximize · Space to play
+          {filePath ? ` · ${filePath}` : ""} · Drop files to import
         </span>
       </footer>
+
+      {fileDropActive && (
+        <div className="global-file-drop-overlay" onDragLeave={() => setFileDropActive(false)}>
+          <div className="global-file-drop-card">
+            <strong>Drop files into Larkspur</strong>
+            <span className="muted">
+              Projects (.larkspur, .json, .h3proj, .yaml) · Subtitles/Scripts (.srt, .vtt, .fountain) · NLE (.edl,
+              .otio) · Media (image/video/audio)
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

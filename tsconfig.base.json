@@ -16,6 +16,7 @@
     "baseUrl": ".",
     "paths": {
       "@larkspur/ir": ["packages/ir/src/index.ts"],
+      "@larkspur/formats": ["packages/formats/src/index.ts"],
       "@larkspur/target-minimax-h3": ["packages/target-minimax-h3/src/index.ts"],
       "@larkspur/target-generic": ["packages/target-generic/src/index.ts"],
       "@larkspur/ai": ["packages/ai/src/index.ts"],

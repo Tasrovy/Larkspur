@@ -8,6 +8,7 @@ const repoRoot = path.resolve(desktopRoot, "../..");
 
 const alias = {
   "@larkspur/ir": path.join(repoRoot, "packages/ir/src/index.ts"),
+  "@larkspur/formats": path.join(repoRoot, "packages/formats/src/index.ts"),
   "@larkspur/target-minimax-h3": path.join(repoRoot, "packages/target-minimax-h3/src/index.ts"),
   "@larkspur/target-generic": path.join(repoRoot, "packages/target-generic/src/index.ts"),
   "@larkspur/ai": path.join(repoRoot, "packages/ai/src/index.ts"),
