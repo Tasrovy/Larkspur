@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage } from "electron";
 import {
   TargetRegistry,
   type CompiledJobBundle,
@@ -35,7 +35,28 @@ function resolveRepoRoot(): string {
   return path.resolve(__dirname, "../../..");
 }
 
+function resolveDesktopIconPath(): string | null {
+  const resourcesDir = path.resolve(__dirname, "../resources");
+  const candidates =
+    process.platform === "win32"
+      ? ["icon.ico", "icon-256.png", "icon.png"]
+      : ["icon-256.png", "icon.png", "icon.ico"];
+  for (const name of candidates) {
+    const fullPath = path.join(resourcesDir, name);
+    if (fs.existsSync(fullPath)) return fullPath;
+  }
+  return null;
+}
+
+function loadDesktopIcon() {
+  const iconPath = resolveDesktopIconPath();
+  if (!iconPath) return undefined;
+  const img = nativeImage.createFromPath(iconPath);
+  return img.isEmpty() ? undefined : img;
+}
+
 function createWindow(): BrowserWindow {
+  const desktopIcon = loadDesktopIcon();
   const win = new BrowserWindow({
     width: 1520,
     height: 940,
@@ -43,6 +64,7 @@ function createWindow(): BrowserWindow {
     minHeight: 700,
     backgroundColor: "#0b0e14",
     title: "Larkspur — 视频提示词编排工作室",
+    icon: desktopIcon,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -373,6 +395,13 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "win32") {
+    app.setAppUserModelId("com.larkspur.studio");
+  }
+  if (process.platform === "darwin") {
+    const dockIcon = loadDesktopIcon();
+    if (dockIcon) app.dock?.setIcon(dockIcon);
+  }
   registerIpcHandlers();
   createWindow();
   app.on("activate", () => {

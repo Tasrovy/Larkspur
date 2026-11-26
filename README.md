@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/larkspur-icon-badge.png" alt="Larkspur" width="128" />
+</p>
+
 # Larkspur
 
 **Larkspur** 是一款与具体视频生成模型解耦的独立视频提示词编排、编译、AI 组装与 **MCP（Model Context Protocol）** 桌面工作室软件。

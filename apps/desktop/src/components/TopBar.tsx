@@ -10,10 +10,10 @@ import {
   Redo2,
   RotateCcw,
   Save,
-  Sparkles,
   Undo2,
   Wand2,
 } from "lucide-react";
+import brandIcon from "../assets/brand-icon.png";
 import type { AspectRatio, PromptLanguage } from "@larkspur/ir";
 import {
   EXPORT_FORMAT_CATALOG,
@@ -183,7 +183,7 @@ export const TopBar: React.FC = () => {
     <header className="topbar">
       <div className="topbar-group">
         <div className="brand" title={t("app.title")}>
-          <Sparkles size={15} />
+          <img src={brandIcon} alt="Larkspur" className="brand-logo" />
           <span>Larkspur</span>
         </div>
 

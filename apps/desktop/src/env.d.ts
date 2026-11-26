@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { CompiledJobBundle, CompiledProjectResult, MediaKind, ProjectIR } from "@larkspur/ir";
 import type { ExportFormatId, ImportFormatId } from "@larkspur/formats";
 import type { AIAssemblyResult, AIProviderConfig, AIProviderStyle, SkillDocument } from "@larkspur/ai";

@@ -252,6 +252,14 @@ textarea {
   border-right: 1px solid var(--border);
 }
 
+.brand-logo {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
 .project-name-input {
   width: 168px !important;
   font-weight: 600;
