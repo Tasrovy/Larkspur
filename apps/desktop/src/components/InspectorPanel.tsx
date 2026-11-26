@@ -678,18 +678,13 @@ export const InspectorPanel: React.FC = () => {
   };
 
   return (
-    <aside className="panel right">
-      <div className="tabs">
-        <span style={{ fontWeight: 600, padding: "4px 6px" }}>Inspector</span>
-      </div>
-      <div className="scroll-area">
-        {selection.kind === "target" && renderTargetInspector()}
-        {selection.kind === "character" && renderCharacterInspector(selection.id)}
-        {selection.kind === "style" && renderStyleInspector()}
-        {selection.kind === "environment" && renderEnvironmentInspector()}
-        {selection.kind === "asset" && renderAssetInspector(selection.id)}
-        {selection.kind === "clip" && renderClipInspector(selection.trackId, selection.clipId)}
-      </div>
-    </aside>
+    <div className="scroll-area">
+      {selection.kind === "target" && renderTargetInspector()}
+      {selection.kind === "character" && renderCharacterInspector(selection.id)}
+      {selection.kind === "style" && renderStyleInspector()}
+      {selection.kind === "environment" && renderEnvironmentInspector()}
+      {selection.kind === "asset" && renderAssetInspector(selection.id)}
+      {selection.kind === "clip" && renderClipInspector(selection.trackId, selection.clipId)}
+    </div>
   );
 };

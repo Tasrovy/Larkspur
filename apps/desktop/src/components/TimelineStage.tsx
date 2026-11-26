@@ -1,7 +1,8 @@
-import React, { useMemo } from "react";
-import { Plus, ZoomIn, ZoomOut } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Pause, Play, Plus, SkipBack, ZoomIn, ZoomOut } from "lucide-react";
 import type { ClipKind, TimelineClip, TimelineTrack } from "@larkspur/ir";
 import { useProjectStore } from "../store/useProjectStore";
+import { useLayoutStore } from "../layout/useLayoutStore";
 
 function packLanes(clips: TimelineClip[]): Map<string, number> {
   const sorted = [...clips].sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
@@ -20,8 +21,27 @@ function packLanes(clips: TimelineClip[]): Map<string, number> {
   return assignment;
 }
 
-function snap(value: number, step = 0.1): number {
-  return Math.round(value / step) * step;
+function formatTimecode(seconds: number, fps: number): string {
+  const clamped = Math.max(0, seconds);
+  const totalFrames = Math.floor(clamped * fps + 1e-4);
+  const frames = totalFrames % fps;
+  const totalSec = Math.floor(totalFrames / fps);
+  const secs = totalSec % 60;
+  const mins = Math.floor(totalSec / 60);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}:${String(frames).padStart(2, "0")}`;
+}
+
+function magneticSnap(value: number, anchors: number[], threshold = 0.14, gridStep = 0.1): number {
+  let best = Math.round(value / gridStep) * gridStep;
+  let bestDist = threshold;
+  for (const anchor of anchors) {
+    const dist = Math.abs(value - anchor);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = anchor;
+    }
+  }
+  return Number(best.toFixed(2));
 }
 
 export const TimelineStage: React.FC = () => {
@@ -29,19 +49,53 @@ export const TimelineStage: React.FC = () => {
     project,
     selection,
     timelineZoom,
+    playheadSeconds,
+    isPlaying,
     compileOutcome,
     setSelection,
     setTimelineZoom,
+    setPlayheadSeconds,
+    setIsPlaying,
+    togglePlayback,
+    pushHistorySnapshot,
     addClip,
     updateClip,
   } = useProjectStore();
+  const focusOrOpenPanel = useLayoutStore((s) => s.focusOrOpenPanel);
+
+  const rulerRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [snapGuideTime, setSnapGuideTime] = useState<number | null>(null);
 
   const duration = project.project.durationSeconds;
+  const fps = compileOutcome.compiled?.fps ?? 24;
   const pxPerSecond = timelineZoom;
-  const totalWidth = Math.max(640, Math.ceil(duration * pxPerSecond) + 80);
+  const totalWidth = Math.max(640, Math.ceil(duration * pxPerSecond) + 120);
+
+  // Smooth rAF playback loop for the timeline playhead
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - lastTs) / 1000;
+      lastTs = now;
+      const state = useProjectStore.getState();
+      const next = state.playheadSeconds + dt;
+      if (next >= state.project.project.durationSeconds) {
+        state.setPlayheadSeconds(state.project.project.durationSeconds);
+        state.setIsPlaying(false);
+        return;
+      }
+      state.setPlayheadSeconds(next);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying]);
 
   const ticks = useMemo(() => {
-    const step = pxPerSecond >= 120 ? 0.5 : pxPerSecond >= 65 ? 1 : 2;
+    const step = pxPerSecond >= 150 ? 0.5 : pxPerSecond >= 75 ? 1 : 2;
     const out: number[] = [];
     for (let t = 0; t <= duration + 1e-6; t += step) {
       out.push(Number(t.toFixed(2)));
@@ -50,6 +104,54 @@ export const TimelineStage: React.FC = () => {
   }, [duration, pxPerSecond]);
 
   const segments = compileOutcome.compiled?.segments ?? [];
+
+  const scrubFromClientX = (clientX: number) => {
+    const el = rulerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const t = Math.max(0, Math.min(duration, (clientX - rect.left) / pxPerSecond));
+    setPlayheadSeconds(t);
+  };
+
+  const beginRulerScrub = (event: React.PointerEvent) => {
+    event.preventDefault();
+    setIsPlaying(false);
+    scrubFromClientX(event.clientX);
+    document.body.style.cursor = "ew-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (moveEvent: PointerEvent) => scrubFromClientX(moveEvent.clientX);
+    const onUp = () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handleWheel = (event: React.WheelEvent) => {
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const delta = event.deltaY > 0 ? -18 : 18;
+      setTimelineZoom(timelineZoom + delta);
+    }
+  };
+
+  const collectSnapAnchors = (excludeClipId: string): number[] => {
+    const anchors = [0, duration, playheadSeconds];
+    for (const seg of segments) {
+      anchors.push(seg.plan.startSeconds, seg.plan.endSeconds);
+    }
+    for (const track of project.tracks) {
+      for (const clip of track.clips) {
+        if (clip.id === excludeClipId) continue;
+        anchors.push(clip.startTime, clip.endTime);
+      }
+    }
+    return anchors;
+  };
 
   const beginDrag = (
     event: React.PointerEvent,
@@ -63,26 +165,45 @@ export const TimelineStage: React.FC = () => {
     const initialStart = clip.startTime;
     const initialEnd = clip.endTime;
     const clipLen = initialEnd - initialStart;
+    const anchors = collectSnapAnchors(clip.id);
+    const preDragSnapshot = structuredClone(useProjectStore.getState().project);
+    let hasMoved = false;
+
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = mode === "move" ? "grabbing" : "ew-resize";
 
     const handleMove = (moveEvent: PointerEvent) => {
-      const deltaSeconds = (moveEvent.clientX - startX) / pxPerSecond;
+      const deltaPx = moveEvent.clientX - startX;
+      if (!hasMoved && Math.abs(deltaPx) < 2) return;
+      if (!hasMoved) {
+        hasMoved = true;
+        pushHistorySnapshot(preDragSnapshot);
+      }
+      const deltaSeconds = deltaPx / pxPerSecond;
       if (mode === "move") {
-        let nextStart = snap(initialStart + deltaSeconds);
-        nextStart = Math.max(0, Math.min(duration - clipLen, nextStart));
-        const nextEnd = Number((nextStart + clipLen).toFixed(2));
-        updateClip(track.id, clip.id, { startTime: Number(nextStart.toFixed(2)), endTime: nextEnd }, false);
+        const rawStart = Math.max(0, Math.min(duration - clipLen, initialStart + deltaSeconds));
+        const snappedStart = magneticSnap(rawStart, anchors);
+        const clampedStart = Math.max(0, Math.min(duration - clipLen, snappedStart));
+        const nextEnd = Number((clampedStart + clipLen).toFixed(2));
+        setSnapGuideTime(anchors.some((a) => Math.abs(a - clampedStart) < 0.01) ? clampedStart : null);
+        updateClip(track.id, clip.id, { startTime: Number(clampedStart.toFixed(2)), endTime: nextEnd }, false);
       } else if (mode === "resize-left") {
-        let nextStart = snap(initialStart + deltaSeconds);
-        nextStart = Math.max(0, Math.min(initialEnd - 0.25, nextStart));
-        updateClip(track.id, clip.id, { startTime: Number(nextStart.toFixed(2)) }, false);
+        const rawStart = Math.max(0, Math.min(initialEnd - 0.25, initialStart + deltaSeconds));
+        const snappedStart = Math.max(0, Math.min(initialEnd - 0.25, magneticSnap(rawStart, anchors)));
+        setSnapGuideTime(anchors.some((a) => Math.abs(a - snappedStart) < 0.01) ? snappedStart : null);
+        updateClip(track.id, clip.id, { startTime: Number(snappedStart.toFixed(2)) }, false);
       } else {
-        let nextEnd = snap(initialEnd + deltaSeconds);
-        nextEnd = Math.min(duration, Math.max(initialStart + 0.25, nextEnd));
-        updateClip(track.id, clip.id, { endTime: Number(nextEnd.toFixed(2)) }, false);
+        const rawEnd = Math.min(duration, Math.max(initialStart + 0.25, initialEnd + deltaSeconds));
+        const snappedEnd = Math.min(duration, Math.max(initialStart + 0.25, magneticSnap(rawEnd, anchors)));
+        setSnapGuideTime(anchors.some((a) => Math.abs(a - snappedEnd) < 0.01) ? snappedEnd : null);
+        updateClip(track.id, clip.id, { endTime: Number(snappedEnd.toFixed(2)) }, false);
       }
     };
 
     const handleUp = () => {
+      setSnapGuideTime(null);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
     };
@@ -91,37 +212,64 @@ export const TimelineStage: React.FC = () => {
     window.addEventListener("pointerup", handleUp);
   };
 
+  const handleLaneDoubleClick = (event: React.MouseEvent<HTMLDivElement>, track: TimelineTrack) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const clickedTime = Math.max(0, Math.min(duration - 0.5, Number(((event.clientX - rect.left) / pxPerSecond).toFixed(1))));
+    const endTime = Number(Math.min(duration, clickedTime + 2.0).toFixed(1));
+    const defaultKind: ClipKind = track.type === "actor" ? "body" : (track.type as ClipKind);
+    addClip(track.id, defaultKind, clickedTime, endTime);
+    focusOrOpenPanel("inspector");
+  };
+
+  const playheadLeft = playheadSeconds * pxPerSecond;
+
   return (
-    <section className="timeline-wrapper">
+    <section className="timeline-wrapper" onWheel={handleWheel}>
       <div className="timeline-toolbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <strong style={{ fontSize: 12 }}>Director Timeline</strong>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <button onClick={() => { setIsPlaying(false); setPlayheadSeconds(0); }} title="Jump to Start">
+            <SkipBack size={13} />
+          </button>
+          <button className={isPlaying ? "primary" : ""} onClick={togglePlayback} title="Play / Pause (Space)">
+            {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+          </button>
+          <span className="timecode-readout" title={`Timecode at ${fps} FPS`}>
+            {formatTimecode(playheadSeconds, fps)}
+          </span>
           {compileOutcome.compiled && (
             <>
-              <span className="badge accent">
-                {compileOutcome.compiled.segments.length} segment(s)
-              </span>
+              <span className="badge accent">{compileOutcome.compiled.segments.length} seg</span>
               <span className="badge">
-                {compileOutcome.compiled.width}×{compileOutcome.compiled.height} @ {compileOutcome.compiled.fps}fps
+                {compileOutcome.compiled.width}×{compileOutcome.compiled.height} @ {fps}fps
               </span>
               <span className="badge teal">{compileOutcome.compiled.mode}</span>
             </>
           )}
         </div>
+
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button onClick={() => setTimelineZoom(timelineZoom - 20)} title="Zoom Out">
+          <span className="muted" style={{ fontSize: 11 }}>
+            Double-click lane to add · Ctrl+Wheel zoom
+          </span>
+          <button onClick={() => setTimelineZoom(timelineZoom - 24)} title="Zoom Out">
             <ZoomOut size={13} />
           </button>
-          <span className="muted" style={{ fontFamily: "var(--font-mono)", minWidth: 52, textAlign: "center" }}>
-            {timelineZoom}px/s
-          </span>
-          <button onClick={() => setTimelineZoom(timelineZoom + 20)} title="Zoom In">
+          <input
+            type="range"
+            min={36}
+            max={320}
+            value={timelineZoom}
+            onChange={(e) => setTimelineZoom(Number(e.target.value))}
+            style={{ width: 90, accentColor: "var(--accent)" }}
+            title="Timeline Zoom"
+          />
+          <button onClick={() => setTimelineZoom(timelineZoom + 24)} title="Zoom In">
             <ZoomIn size={13} />
           </button>
         </div>
       </div>
 
-      <div className="timeline-scroll">
+      <div ref={scrollRef} className="timeline-scroll">
         <div className="timeline-grid" style={{ width: totalWidth + 196 }}>
           <div className="ruler-row">
             <div className="track-label-col">
@@ -132,7 +280,13 @@ export const TimelineStage: React.FC = () => {
                 0–{duration}s
               </span>
             </div>
-            <div className="ruler-canvas" style={{ width: totalWidth }}>
+            <div
+              ref={rulerRef}
+              className="ruler-canvas"
+              style={{ width: totalWidth, cursor: "ew-resize" }}
+              onPointerDown={beginRulerScrub}
+              title="Click or drag to scrub playhead"
+            >
               {segments.map((seg) => {
                 const left = seg.plan.startSeconds * pxPerSecond;
                 const width = Math.max(2, (seg.plan.endSeconds - seg.plan.startSeconds) * pxPerSecond);
@@ -162,16 +316,15 @@ export const TimelineStage: React.FC = () => {
                   {t}s
                 </div>
               ))}
+              <div className="playhead-cap" style={{ left: playheadLeft }} />
             </div>
           </div>
 
           {project.tracks.map((track) => {
             const laneMap = packLanes(track.clips);
             const laneCount = Math.max(1, ...[...laneMap.values()].map((v) => v + 1));
-            const rowHeight = Math.max(54, laneCount * 42 + 12);
-
-            const defaultKind: ClipKind =
-              track.type === "actor" ? "body" : (track.type as ClipKind);
+            const rowHeight = Math.max(52, laneCount * 42 + 12);
+            const defaultKind: ClipKind = track.type === "actor" ? "body" : (track.type as ClipKind);
 
             return (
               <div key={track.id} className="track-row" style={{ minHeight: rowHeight }}>
@@ -195,7 +348,10 @@ export const TimelineStage: React.FC = () => {
                   <div style={{ display: "flex", gap: 3 }}>
                     <button
                       style={{ padding: "3px 6px", fontSize: 11 }}
-                      onClick={() => addClip(track.id, defaultKind)}
+                      onClick={() => {
+                        addClip(track.id, defaultKind);
+                        focusOrOpenPanel("inspector");
+                      }}
                       title={`Add ${defaultKind} clip`}
                     >
                       <Plus size={11} />
@@ -203,7 +359,10 @@ export const TimelineStage: React.FC = () => {
                     {track.type === "actor" && (
                       <button
                         style={{ padding: "3px 6px", fontSize: 11 }}
-                        onClick={() => addClip(track.id, "speech")}
+                        onClick={() => {
+                          addClip(track.id, "speech");
+                          focusOrOpenPanel("inspector");
+                        }}
                         title="Add speech clip"
                       >
                         +Say
@@ -212,14 +371,16 @@ export const TimelineStage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="track-lanes" style={{ width: totalWidth, height: rowHeight }}>
+                <div
+                  className="track-lanes"
+                  style={{ width: totalWidth, height: rowHeight }}
+                  onDoubleClick={(e) => handleLaneDoubleClick(e, track)}
+                >
                   {segments.map((seg) => {
                     const left = seg.plan.startSeconds * pxPerSecond;
                     const width = Math.max(2, (seg.plan.endSeconds - seg.plan.startSeconds) * pxPerSecond);
                     const lockWidth =
-                      seg.plan.lockedFrames > 0
-                        ? (seg.plan.lockedFrames / seg.fps) * pxPerSecond
-                        : 0;
+                      seg.plan.lockedFrames > 0 ? (seg.plan.lockedFrames / seg.fps) * pxPerSecond : 0;
                     return (
                       <React.Fragment key={seg.plan.segmentIndex}>
                         <div
@@ -236,6 +397,11 @@ export const TimelineStage: React.FC = () => {
                       </React.Fragment>
                     );
                   })}
+
+                  <div className="playhead-line" style={{ left: playheadLeft }} />
+                  {snapGuideTime !== null && (
+                    <div className="snap-guide-line" style={{ left: snapGuideTime * pxPerSecond }} />
+                  )}
 
                   {track.clips.map((clip) => {
                     const lane = laneMap.get(clip.id) ?? 0;
@@ -254,6 +420,7 @@ export const TimelineStage: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelection({ kind: "clip", trackId: track.id, clipId: clip.id });
+                          focusOrOpenPanel("inspector");
                         }}
                       >
                         <div

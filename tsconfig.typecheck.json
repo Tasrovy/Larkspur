@@ -8,6 +8,7 @@
     "packages/*/test/**/*.ts",
     "apps/desktop/src/**/*.ts",
     "apps/desktop/src/**/*.tsx",
+    "apps/desktop/test/**/*.ts",
     "apps/desktop/electron/**/*.ts",
     "apps/desktop/scripts/**/*.mjs",
     "vitest.config.ts"

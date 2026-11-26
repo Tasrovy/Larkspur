@@ -38,8 +38,6 @@ export type SelectionState =
   | { kind: "asset"; id: string }
   | { kind: "clip"; trackId: string; clipId: string };
 
-export type WorkbenchTab = "compiled" | "ai" | "mcp" | "bundle";
-
 export interface CompileOutcome {
   compiled: CompiledProjectResult | null;
   bundle: CompiledJobBundle | null;
@@ -90,7 +88,8 @@ interface ProjectStoreState {
   activeTargetId: string;
   selection: SelectionState;
   timelineZoom: number;
-  workbenchTab: WorkbenchTab;
+  playheadSeconds: number;
+  isPlaying: boolean;
   statusMessage: string;
   past: ProjectIR[];
   future: ProjectIR[];
@@ -110,9 +109,12 @@ interface ProjectStoreState {
   setSelection: (selection: SelectionState) => void;
   setActiveTargetId: (targetId: string) => void;
   setTimelineZoom: (zoom: number) => void;
-  setWorkbenchTab: (tab: WorkbenchTab) => void;
+  setPlayheadSeconds: (seconds: number) => void;
+  setIsPlaying: (playing: boolean) => void;
+  togglePlayback: () => void;
   setStatusMessage: (msg: string) => void;
 
+  pushHistorySnapshot: (snapshot?: ProjectIR) => void;
   mutateProject: (mutator: (draft: ProjectIR) => void, recordHistory?: boolean) => void;
   undo: () => void;
   redo: () => void;
@@ -151,8 +153,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   activeTargetId: initialTargetId,
   selection: { kind: "target" },
   timelineZoom: 96,
-  workbenchTab: "compiled",
-  statusMessage: "Loaded demo project — ready to edit, compile, or connect via MCP.",
+  playheadSeconds: 0,
+  isPlaying: false,
+  statusMessage: "Loaded demo project — drag panel tabs or splitters freely like Premiere Pro.",
   past: [],
   future: [],
   compileOutcome: compileProjectSafe(initialProject, initialTargetId),
@@ -185,9 +188,29 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     });
   },
 
-  setTimelineZoom: (timelineZoom) => set({ timelineZoom: Math.min(260, Math.max(40, timelineZoom)) }),
-  setWorkbenchTab: (workbenchTab) => set({ workbenchTab }),
+  setTimelineZoom: (timelineZoom) => set({ timelineZoom: Math.min(320, Math.max(36, timelineZoom)) }),
+  setPlayheadSeconds: (seconds) => {
+    const duration = get().project.project.durationSeconds;
+    set({ playheadSeconds: Math.max(0, Math.min(duration, Number(seconds.toFixed(3)))) });
+  },
+  setIsPlaying: (isPlaying) => set({ isPlaying }),
+  togglePlayback: () => {
+    const { isPlaying, playheadSeconds, project } = get();
+    if (!isPlaying && playheadSeconds >= project.project.durationSeconds - 0.02) {
+      set({ playheadSeconds: 0, isPlaying: true });
+    } else {
+      set({ isPlaying: !isPlaying });
+    }
+  },
   setStatusMessage: (statusMessage) => set({ statusMessage }),
+
+  pushHistorySnapshot: (snapshot) => {
+    const { past, project } = get();
+    set({
+      past: [...past.slice(-(MAX_HISTORY - 1)), structuredClone(snapshot ?? project)],
+      future: [],
+    });
+  },
 
   mutateProject: (mutator, recordHistory = true) => {
     const { project, activeTargetId, past } = get();
@@ -526,7 +549,6 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       set({
         aiBusy: false,
         aiLastRawOutput: result.rawText,
-        workbenchTab: "compiled",
         statusMessage: `AI assembly applied to ${result.appliedSegments.length} segment(s) (${result.fallbackSegments.length} kept native).`,
       });
     } catch (err) {
