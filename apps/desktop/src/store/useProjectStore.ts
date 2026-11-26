@@ -25,6 +25,7 @@ import {
   type AIProviderConfig,
   type SkillDocument,
 } from "@larkspur/ai";
+import { tGlobal } from "../i18n/useI18nStore";
 
 export const targetRegistry = new TargetRegistry()
   .register(minimaxH3Target)
@@ -155,7 +156,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   timelineZoom: 96,
   playheadSeconds: 0,
   isPlaying: false,
-  statusMessage: "Loaded demo project — drag panel tabs or splitters freely like Premiere Pro.",
+  statusMessage: tGlobal("status.ready"),
   past: [],
   future: [],
   compileOutcome: compileProjectSafe(initialProject, initialTargetId),
@@ -184,7 +185,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       activeTargetId: target.id,
       project: updatedProject,
       compileOutcome: compileProjectSafe(updatedProject, target.id),
-      statusMessage: `Switched target backend to ${target.name}.`,
+      statusMessage: tGlobal("status.switchedTarget", { name: target.name }),
     });
   },
 
@@ -236,7 +237,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       future: [project, ...future].slice(0, MAX_HISTORY),
       dirty: true,
       compileOutcome: compileProjectSafe(previous, activeTargetId),
-      statusMessage: "Undid last edit.",
+      statusMessage: tGlobal("status.undid"),
     });
   },
 
@@ -250,7 +251,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       future: future.slice(1),
       dirty: true,
       compileOutcome: compileProjectSafe(next, activeTargetId),
-      statusMessage: "Redid edit.",
+      statusMessage: tGlobal("status.redid"),
     });
   },
 
@@ -265,7 +266,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       past: [],
       future: [],
       compileOutcome: compileProjectSafe(fresh, fresh.project.defaultTargetId),
-      statusMessage: "Created blank Larkspur project.",
+      statusMessage: tGlobal("status.newBlank"),
     });
   },
 
@@ -280,7 +281,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       past: [],
       future: [],
       compileOutcome: compileProjectSafe(demo, demo.project.defaultTargetId),
-      statusMessage: "Loaded Rain Overpass demo project.",
+      statusMessage: tGlobal("status.loadedDemo"),
     });
   },
 
@@ -297,7 +298,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       past: [],
       future: [],
       compileOutcome: compileProjectSafe(project, targetId),
-      statusMessage: status ?? `Loaded project "${project.project.name}".`,
+      statusMessage: status ?? project.project.name,
     });
   },
 
@@ -305,7 +306,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     set({
       filePath,
       dirty: false,
-      statusMessage: `Saved project to ${filePath}`,
+      statusMessage: tGlobal("status.savedTo", { path: filePath }),
     }),
 
   addCharacter: () => {
@@ -332,7 +333,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   deleteCharacter: (charId) => {
     if (get().project.characters.length <= 1) {
-      set({ statusMessage: "At least one character must remain in the project." });
+      set({ statusMessage: tGlobal("status.needOneChar") });
       return;
     }
     get().mutateProject((draft) => {
@@ -352,7 +353,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     get().mutateProject((draft) => {
       draft.assets.push({ id, ...assetInput });
     });
-    set({ selection: { kind: "asset", id }, statusMessage: `Added asset "${assetInput.name}".` });
+    set({ selection: { kind: "asset", id }, statusMessage: tGlobal("status.addedAsset", { name: assetInput.name }) });
     return id;
   },
 
@@ -497,7 +498,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       set({
         aiModels: models,
         aiBusy: false,
-        statusMessage: `Loaded ${models.length} models from AI provider.`,
+        statusMessage: tGlobal("status.loadedModels", { count: models.length }),
       });
     } catch (err) {
       set({
@@ -514,7 +515,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       return;
     }
     const skill = skills.find((s) => s.id === selectedSkillId) ?? BUILTIN_DEFAULT_SKILL;
-    set({ aiBusy: true, aiError: null, statusMessage: "Running AI prompt assembly..." });
+    set({ aiBusy: true, aiError: null, statusMessage: tGlobal("status.runningAI") });
     try {
       const result = window.larkspur
         ? await window.larkspur.runAIAssembly({
@@ -549,13 +550,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       set({
         aiBusy: false,
         aiLastRawOutput: result.rawText,
-        statusMessage: `AI assembly applied to ${result.appliedSegments.length} segment(s) (${result.fallbackSegments.length} kept native).`,
+        statusMessage: tGlobal("status.aiApplied", {
+          applied: result.appliedSegments.length,
+          fallback: result.fallbackSegments.length,
+        }),
       });
     } catch (err) {
       set({
         aiBusy: false,
         aiError: err instanceof Error ? err.message : String(err),
-        statusMessage: "AI assembly failed — see AI Studio tab for details.",
+        statusMessage: tGlobal("status.aiFailed"),
       });
     }
   },

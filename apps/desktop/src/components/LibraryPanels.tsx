@@ -3,6 +3,7 @@ import { Film, Image, Mountain, Music, Palette, Plus, Sliders, Trash2 } from "lu
 import type { MediaKind } from "@larkspur/ir";
 import { useProjectStore } from "../store/useProjectStore";
 import { useLayoutStore } from "../layout/useLayoutStore";
+import { useI18n } from "../i18n/useI18nStore";
 
 const TargetSummaryCard: React.FC = () => {
   const { selection, activeTargetId, setSelection, getActiveTarget } = useProjectStore();
@@ -31,6 +32,7 @@ const TargetSummaryCard: React.FC = () => {
 };
 
 export const CastPanel: React.FC = () => {
+  const { t } = useI18n();
   const { project, selection, setSelection, addCharacter, deleteCharacter } = useProjectStore();
   const focusOrOpenPanel = useLayoutStore((s) => s.focusOrOpenPanel);
 
@@ -38,14 +40,14 @@ export const CastPanel: React.FC = () => {
     <div className="scroll-area">
       <TargetSummaryCard />
       <div className="section-title">
-        <span>Characters ({project.characters.length})</span>
+        <span>{t("lib.characters", { count: project.characters.length })}</span>
         <button
           onClick={() => {
             addCharacter();
             focusOrOpenPanel("inspector");
           }}
         >
-          <Plus size={12} /> Add
+          <Plus size={12} /> {t("lib.add")}
         </button>
       </div>
       {project.characters.map((char) => {
@@ -60,7 +62,7 @@ export const CastPanel: React.FC = () => {
             }}
           >
             <div className="list-card-header">
-              <span style={{ fontWeight: 600 }}>{char.card.name || "Unnamed"}</span>
+              <span style={{ fontWeight: 600 }}>{char.card.name || t("lib.unnamed")}</span>
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                 <span className="badge accent">{`{${char.actorId}}`}</span>
                 {project.characters.length > 1 && (
@@ -71,7 +73,7 @@ export const CastPanel: React.FC = () => {
                       e.stopPropagation();
                       deleteCharacter(char.id);
                     }}
-                    title="Remove character"
+                    title={t("lib.removeChar")}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -79,11 +81,11 @@ export const CastPanel: React.FC = () => {
               </div>
             </div>
             <div className="muted" style={{ marginTop: 4 }}>
-              {char.card.description || "No appearance description yet"}
+              {char.card.description || t("lib.noAppearance")}
             </div>
             {char.referenceAssetId && (
               <div style={{ marginTop: 6 }}>
-                <span className="badge teal">Ref Image Bound</span>
+                <span className="badge teal">{t("lib.refImageBound")}</span>
               </div>
             )}
           </div>
@@ -94,6 +96,7 @@ export const CastPanel: React.FC = () => {
 };
 
 export const WorldPanel: React.FC = () => {
+  const { t } = useI18n();
   const { project, selection, setSelection } = useProjectStore();
   const focusOrOpenPanel = useLayoutStore((s) => s.focusOrOpenPanel);
 
@@ -101,7 +104,7 @@ export const WorldPanel: React.FC = () => {
     <div className="scroll-area">
       <TargetSummaryCard />
       <div className="section-title">
-        <span>Global Style & Environment</span>
+        <span>{t("lib.worldHeading")}</span>
       </div>
       <div
         className={`list-card ${selection.kind === "style" ? "selected" : ""}`}
@@ -112,12 +115,12 @@ export const WorldPanel: React.FC = () => {
       >
         <div className="list-card-header">
           <span style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-            <Palette size={13} /> Visual Style Card
+            <Palette size={13} /> {t("lib.visualStyleCard")}
           </span>
-          {project.style.referenceAssetId && <span className="badge teal">Ref</span>}
+          {project.style.referenceAssetId && <span className="badge teal">{t("lib.refBadge")}</span>}
         </div>
         <div className="muted" style={{ marginTop: 4 }}>
-          {project.style.style || "No global visual style set"}
+          {project.style.style || t("lib.noStyle")}
         </div>
       </div>
 
@@ -130,14 +133,14 @@ export const WorldPanel: React.FC = () => {
       >
         <div className="list-card-header">
           <span style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
-            <Mountain size={13} /> {project.environment.card.name || "Environment"}
+            <Mountain size={13} /> {project.environment.card.name || t("lib.environmentFallback")}
           </span>
-          {project.environment.referenceAssetId && <span className="badge teal">Ref</span>}
+          {project.environment.referenceAssetId && <span className="badge teal">{t("lib.refBadge")}</span>}
         </div>
         <div className="muted" style={{ marginTop: 4 }}>
           {project.environment.instance.locationOverride ||
             project.environment.card.location ||
-            "No location specified"}
+            t("lib.noLocation")}
         </div>
       </div>
     </div>
@@ -145,6 +148,7 @@ export const WorldPanel: React.FC = () => {
 };
 
 export const AssetsPanel: React.FC = () => {
+  const { t } = useI18n();
   const { project, selection, setSelection, addAsset, deleteAsset } = useProjectStore();
   const focusOrOpenPanel = useLayoutStore((s) => s.focusOrOpenPanel);
 
@@ -170,22 +174,22 @@ export const AssetsPanel: React.FC = () => {
   return (
     <div className="scroll-area">
       <div className="section-title">
-        <span>Media Manifest ({project.assets.length})</span>
+        <span>{t("lib.mediaManifest", { count: project.assets.length })}</span>
         <div style={{ display: "flex", gap: 4 }}>
-          <button onClick={() => void handleAddAsset("image")} title="Add Image Asset">
-            <Image size={12} /> +Img
+          <button onClick={() => void handleAddAsset("image")} title={t("lib.addImg")}>
+            <Image size={12} /> {t("lib.addImg")}
           </button>
-          <button onClick={() => void handleAddAsset("video")} title="Add Video Asset">
-            <Film size={12} /> +Vid
+          <button onClick={() => void handleAddAsset("video")} title={t("lib.addVid")}>
+            <Film size={12} /> {t("lib.addVid")}
           </button>
-          <button onClick={() => void handleAddAsset("audio")} title="Add Audio Asset">
-            <Music size={12} /> +Aud
+          <button onClick={() => void handleAddAsset("audio")} title={t("lib.addAud")}>
+            <Music size={12} /> {t("lib.addAud")}
           </button>
         </div>
       </div>
       {project.assets.length === 0 && (
         <div className="muted" style={{ padding: 8 }}>
-          No media assets declared. Add images, reference videos, or audio files to bind them to cards or clips.
+          {t("lib.emptyAssets")}
         </div>
       )}
       {project.assets.map((asset) => {

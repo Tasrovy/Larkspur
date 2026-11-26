@@ -3,9 +3,11 @@ import { Bot, Check, Code2, Copy, RefreshCw, RotateCcw } from "lucide-react";
 import { buildAIProjectContext, type AIProviderStyle } from "@larkspur/ai";
 import { useProjectStore } from "../store/useProjectStore";
 import { useLayoutStore } from "../layout/useLayoutStore";
+import { useI18n } from "../i18n/useI18nStore";
 import type { McpConfigPayload } from "../env";
 
 function useCopyHelper() {
+  const { t } = useI18n();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const setStatusMessage = useProjectStore((s) => s.setStatusMessage);
 
@@ -13,16 +15,17 @@ function useCopyHelper() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
-      setStatusMessage("Copied to clipboard.");
+      setStatusMessage(t("status.copied"));
       setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1500);
     } catch {
-      setStatusMessage("Clipboard copy failed.");
+      setStatusMessage(t("status.copyFailed"));
     }
   };
   return { copiedKey, copyText };
 }
 
 export const CompiledPanel: React.FC = () => {
+  const { t } = useI18n();
   const { compileOutcome, setSegmentOverride, clearSegmentOverride } = useProjectStore();
   const { copiedKey, copyText } = useCopyHelper();
   const [editingSegment, setEditingSegment] = useState<number | null>(null);
@@ -32,7 +35,7 @@ export const CompiledPanel: React.FC = () => {
     <div className="scroll-area">
       {compileOutcome.error && (
         <div className="error-banner">
-          <strong>Validation / Compile Error:</strong> {compileOutcome.error}
+          <strong>{t("out.validationError")}</strong> {compileOutcome.error}
         </div>
       )}
 
@@ -41,11 +44,11 @@ export const CompiledPanel: React.FC = () => {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               <span className="badge accent">{compileOutcome.compiled.targetName}</span>
-              <span className="badge">Hash: {compileOutcome.compiled.sourceHash.slice(0, 10)}</span>
-              <span className="badge">Total: {compileOutcome.compiled.totalVisibleFrames} frames</span>
+              <span className="badge">{t("out.hash", { hash: compileOutcome.compiled.sourceHash.slice(0, 10) })}</span>
+              <span className="badge">{t("out.totalFrames", { frames: compileOutcome.compiled.totalVisibleFrames })}</span>
             </div>
             <button onClick={() => void copyText("all", compileOutcome.compiled!.combinedPreviewText)}>
-              {copiedKey === "all" ? <Check size={12} /> : <Copy size={12} />} Copy All
+              {copiedKey === "all" ? <Check size={12} /> : <Copy size={12} />} {t("out.copyAll")}
             </button>
           </div>
 
@@ -56,25 +59,27 @@ export const CompiledPanel: React.FC = () => {
               <div key={idx} className="segment-card">
                 <div className="segment-card-header">
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <strong>Segment {idx + 1}</strong>
+                    <strong>{t("out.segment", { index: idx + 1 })}</strong>
                     <span className="badge">
                       {seg.plan.startSeconds.toFixed(2)}s–{seg.plan.endSeconds.toFixed(2)}s
                     </span>
-                    <span className="badge teal">Visible {seg.plan.requestedFrames}f</span>
+                    <span className="badge teal">{t("out.visibleFrames", { frames: seg.plan.requestedFrames })}</span>
                     {seg.plan.lockedFrames > 0 && (
                       <span className="badge accent">
-                        Locked {seg.plan.lockedFrames}f ({seg.plan.contextMode})
+                        {t("out.lockedFrames", { frames: seg.plan.lockedFrames, mode: seg.plan.contextMode })}
                       </span>
                     )}
-                    <span className="badge">Gen {seg.plan.generationFrames}f</span>
+                    <span className="badge">{t("out.genFrames", { frames: seg.plan.generationFrames })}</span>
                     {seg.hasOverride && (
-                      <span className="badge amber">Override ({seg.overrideSource ?? "manual"})</span>
+                      <span className="badge amber">
+                        {t("out.overrideBadge", { source: seg.overrideSource ?? "manual" })}
+                      </span>
                     )}
                   </div>
                   <div style={{ display: "flex", gap: 6 }}>
                     {seg.hasOverride && (
-                      <button onClick={() => clearSegmentOverride(idx)} title="Restore deterministic native prompt">
-                        <RotateCcw size={12} /> Reset
+                      <button onClick={() => clearSegmentOverride(idx)} title={t("out.resetNativeTooltip")}>
+                        <RotateCcw size={12} /> {t("out.resetNative")}
                       </button>
                     )}
                     {!isEditing ? (
@@ -84,7 +89,7 @@ export const CompiledPanel: React.FC = () => {
                           setEditBuffer(seg.effectivePrompt);
                         }}
                       >
-                        Edit Override
+                        {t("out.editOverride")}
                       </button>
                     ) : (
                       <>
@@ -95,9 +100,9 @@ export const CompiledPanel: React.FC = () => {
                             setEditingSegment(null);
                           }}
                         >
-                          Apply
+                          {t("out.apply")}
                         </button>
-                        <button onClick={() => setEditingSegment(null)}>Cancel</button>
+                        <button onClick={() => setEditingSegment(null)}>{t("out.cancel")}</button>
                       </>
                     )}
                     <button onClick={() => void copyText(`seg-${idx}`, seg.effectivePrompt)}>
@@ -141,6 +146,7 @@ export const CompiledPanel: React.FC = () => {
 };
 
 export const AIStudioPanel: React.FC = () => {
+  const { t } = useI18n();
   const {
     project,
     compileOutcome,
@@ -175,7 +181,7 @@ export const AIStudioPanel: React.FC = () => {
       {aiError && <div className="error-banner">{aiError}</div>}
       <div className="field-row">
         <div className="field">
-          <label>API Provider Style</label>
+          <label>{t("ai.providerStyle")}</label>
           <select
             value={aiProvider.style}
             onChange={(e) => updateAIProvider({ style: e.target.value as AIProviderStyle })}
@@ -186,7 +192,7 @@ export const AIStudioPanel: React.FC = () => {
           </select>
         </div>
         <div className="field">
-          <label>Base URL</label>
+          <label>{t("ai.baseUrl")}</label>
           <input
             type="text"
             value={aiProvider.baseUrl}
@@ -198,7 +204,7 @@ export const AIStudioPanel: React.FC = () => {
 
       <div className="field-row">
         <div className="field">
-          <label>API Key</label>
+          <label>{t("ai.apiKey")}</label>
           <input
             type="password"
             value={aiProvider.apiKey}
@@ -207,7 +213,7 @@ export const AIStudioPanel: React.FC = () => {
           />
         </div>
         <div className="field">
-          <label>Model</label>
+          <label>{t("ai.model")}</label>
           <div style={{ display: "flex", gap: 6 }}>
             <input
               type="text"
@@ -220,7 +226,7 @@ export const AIStudioPanel: React.FC = () => {
                 <option key={m} value={m} />
               ))}
             </datalist>
-            <button onClick={() => void fetchAIModels()} disabled={aiBusy} title="Fetch model list">
+            <button onClick={() => void fetchAIModels()} disabled={aiBusy} title={t("ai.fetchModels")}>
               <RefreshCw size={12} />
             </button>
           </div>
@@ -229,7 +235,7 @@ export const AIStudioPanel: React.FC = () => {
 
       <div className="field-row">
         <div className="field">
-          <label>Director Assembly Skill</label>
+          <label>{t("ai.skill")}</label>
           <select value={selectedSkillId} onChange={(e) => setSelectedSkillId(e.target.value)}>
             {skills.map((s) => (
               <option key={s.id} value={s.id}>
@@ -239,7 +245,7 @@ export const AIStudioPanel: React.FC = () => {
           </select>
         </div>
         <div className="field">
-          <label>Temperature / Max Tokens</label>
+          <label>{t("ai.tempTokens")}</label>
           <div style={{ display: "flex", gap: 6 }}>
             <input
               type="number"
@@ -262,11 +268,11 @@ export const AIStudioPanel: React.FC = () => {
       </div>
 
       <div className="field">
-        <label>Additional Creative Instruction for AI Assembly</label>
+        <label>{t("ai.extraInstruction")}</label>
         <textarea
           value={aiExtraInstruction}
           onChange={(e) => setAIExtraInstruction(e.target.value)}
-          placeholder="e.g. Emphasize tactile rain textures and tighter lens continuity between Segment 1 and Segment 2."
+          placeholder={t("ai.extraPlaceholder")}
         />
       </div>
 
@@ -276,10 +282,11 @@ export const AIStudioPanel: React.FC = () => {
           onClick={() => void handleAssemble()}
           disabled={aiBusy || !compileOutcome.compiled}
         >
-          <Bot size={14} /> {aiBusy ? "Assembling..." : `Assemble Prompts for ${target.name}`}
+          <Bot size={14} /> {aiBusy ? t("ai.assembling") : t("ai.assembleBtn", { target: target.name })}
         </button>
         <button onClick={() => setShowAIContext((v) => !v)}>
-          <Code2 size={14} /> {showAIContext ? "Hide" : "Inspect"} AI Project Context JSON
+          <Code2 size={14} />{" "}
+          {t("ai.contextBtn", { action: showAIContext ? t("ai.hideContext") : t("ai.inspectContext") })}
         </button>
       </div>
 
@@ -293,6 +300,7 @@ export const AIStudioPanel: React.FC = () => {
 };
 
 export const McpPanel: React.FC = () => {
+  const { t } = useI18n();
   const filePath = useProjectStore((s) => s.filePath);
   const { copiedKey, copyText } = useCopyHelper();
   const [mcpConfig, setMcpConfig] = useState<McpConfigPayload | null>(null);
@@ -314,26 +322,23 @@ export const McpPanel: React.FC = () => {
   return (
     <div className="scroll-area">
       <p className="muted" style={{ marginTop: 0 }}>
-        Connect external AI agents (Claude Desktop, Cursor, Codex, Antigravity) to Larkspur via the standard{" "}
-        <strong>Model Context Protocol (MCP)</strong> so they can inspect the full project IR, edit clips,
-        compile for any video target, validate overrides, and export ComfyUI job bundles.
+        {t("mcp.desc")}
       </p>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-        <span className="badge accent">Resources: project/current, targets, compiled/{"{targetId}"}, skills, formats</span>
-        <span className="badge teal">
-          12 Tools: compile, ai_context, upsert_character/clip, apply_overrides, import/export_format, export_bundle
-        </span>
-        <span className="badge">Prompt: assemble_video_prompts</span>
+        <span className="badge accent">{t("mcp.resourcesBadge")}</span>
+        <span className="badge teal">{t("mcp.toolsBadge")}</span>
+        <span className="badge">{t("mcp.promptBadge")}</span>
       </div>
       {mcpConfig && (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
             <span className="muted">
-              MCP Client Config JSON (
-              {mcpConfig.projectPath ? `bound to ${mcpConfig.projectPath}` : "save project to bind disk file"})
+              {t("mcp.configLabel", {
+                binding: mcpConfig.projectPath ? t("mcp.boundTo", { path: mcpConfig.projectPath }) : t("mcp.unbound"),
+              })}
             </span>
             <button onClick={() => void copyText("mcp", mcpConfig.configJson)}>
-              {copiedKey === "mcp" ? <Check size={12} /> : <Copy size={12} />} Copy MCP Config
+              {copiedKey === "mcp" ? <Check size={12} /> : <Copy size={12} />} {t("mcp.copyConfig")}
             </button>
           </div>
           <pre className="prompt-pre">{mcpConfig.configJson}</pre>
@@ -344,6 +349,7 @@ export const McpPanel: React.FC = () => {
 };
 
 export const BundlePanel: React.FC = () => {
+  const { t } = useI18n();
   const { activeTargetId, compileOutcome } = useProjectStore();
   const { copiedKey, copyText } = useCopyHelper();
 
@@ -351,18 +357,15 @@ export const BundlePanel: React.FC = () => {
     <div className="scroll-area">
       {compileOutcome.error && (
         <div className="error-banner">
-          <strong>Validation / Compile Error:</strong> {compileOutcome.error}
+          <strong>{t("out.validationError")}</strong> {compileOutcome.error}
         </div>
       )}
       {compileOutcome.bundle && (
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <span className="muted">
-              Standardized delivery bundle for <strong>{activeTargetId}</strong> — ComfyUI only needs to parse this
-              JSON + load referenced media.
-            </span>
+            <span className="muted">{t("bundle.desc", { target: activeTargetId })}</span>
             <button onClick={() => void copyText("bundle", JSON.stringify(compileOutcome.bundle, null, 2))}>
-              {copiedKey === "bundle" ? <Check size={12} /> : <Copy size={12} />} Copy Bundle JSON
+              {copiedKey === "bundle" ? <Check size={12} /> : <Copy size={12} />} {t("bundle.copyJson")}
             </button>
           </div>
           <pre className="prompt-pre">{JSON.stringify(compileOutcome.bundle, null, 2)}</pre>

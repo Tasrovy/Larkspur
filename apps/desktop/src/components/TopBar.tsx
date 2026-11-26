@@ -5,6 +5,7 @@ import {
   Download,
   FilePlus2,
   FolderOpen,
+  Globe,
   LayoutGrid,
   Redo2,
   RotateCcw,
@@ -24,10 +25,10 @@ import { targetRegistry, useProjectStore } from "../store/useProjectStore";
 import {
   ALL_PANEL_IDS,
   collectOpenPanels,
-  PANEL_CATALOG,
   WORKSPACE_PRESETS,
 } from "../layout/dockTree";
 import { useLayoutStore } from "../layout/useLayoutStore";
+import { useI18n, type LocaleId, type TranslationKey } from "../i18n/useI18nStore";
 
 const ASPECT_OPTIONS: AspectRatio[] = ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9"];
 
@@ -37,6 +38,8 @@ export const TopBar: React.FC = () => {
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const [panelsOpen, setPanelsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+
+  const { locale, locales, setLocale, t } = useI18n();
 
   const {
     project,
@@ -86,7 +89,7 @@ export const TopBar: React.FC = () => {
         });
         if (res) replaceProject(res.project, res.filePath, res.note);
       } catch (err) {
-        setStatusMessage(`Open/Import failed: ${err instanceof Error ? err.message : String(err)}`);
+        setStatusMessage(err instanceof Error ? err.message : String(err));
       }
       return;
     }
@@ -108,7 +111,7 @@ export const TopBar: React.FC = () => {
       });
       replaceProject(res.project, res.format === "larkspur-json" ? file.name : null, res.note);
     } catch (err) {
-      setStatusMessage(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+      setStatusMessage(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -118,7 +121,7 @@ export const TopBar: React.FC = () => {
         const res = await window.larkspur.saveProject(project, filePath);
         if (res) markSaved(res.filePath);
       } catch (err) {
-        setStatusMessage(`Save failed: ${err instanceof Error ? err.message : String(err)}`);
+        setStatusMessage(err instanceof Error ? err.message : String(err));
       }
       return;
     }
@@ -127,8 +130,11 @@ export const TopBar: React.FC = () => {
 
   const handleExportFormat = async (format: ExportFormatId) => {
     setExportOpen(false);
-    if ((format === "larkjob-json" || format === "prompts-txt" || format === "storyboard-md") && !compileOutcome.compiled) {
-      setStatusMessage("Cannot export compiled output: resolve validation errors first.");
+    if (
+      (format === "larkjob-json" || format === "prompts-txt" || format === "storyboard-md") &&
+      !compileOutcome.compiled
+    ) {
+      setStatusMessage(t("status.cannotExport"));
       return;
     }
     if (window.larkspur) {
@@ -140,9 +146,9 @@ export const TopBar: React.FC = () => {
           bundle: compileOutcome.bundle,
           projectFilePath: filePath,
         });
-        if (res) setStatusMessage(`Exported ${format} to ${res.filePath}`);
+        if (res) setStatusMessage(t("status.exportedTo", { format, path: res.filePath }));
       } catch (err) {
-        setStatusMessage(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+        setStatusMessage(err instanceof Error ? err.message : String(err));
       }
       return;
     }
@@ -154,9 +160,7 @@ export const TopBar: React.FC = () => {
         bundle: compileOutcome.bundle,
       });
       const blobPart: BlobPart =
-        typeof exported.data === "string"
-          ? exported.data
-          : new Uint8Array(exported.data);
+        typeof exported.data === "string" ? exported.data : new Uint8Array(exported.data);
       const blob = new Blob([blobPart], { type: exported.mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -165,9 +169,9 @@ export const TopBar: React.FC = () => {
       a.download = `${safeName}.${exported.extension}`;
       a.click();
       URL.revokeObjectURL(url);
-      setStatusMessage(`Downloaded ${safeName}.${exported.extension}`);
+      setStatusMessage(t("status.downloaded", { name: `${safeName}.${exported.extension}` }));
     } catch (err) {
-      setStatusMessage(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+      setStatusMessage(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -178,7 +182,7 @@ export const TopBar: React.FC = () => {
   return (
     <header className="topbar">
       <div className="topbar-group">
-        <div className="brand" title="Larkspur — Model-Agnostic Video Prompt Studio">
+        <div className="brand" title={t("app.title")}>
           <Sparkles size={15} />
           <span>Larkspur</span>
         </div>
@@ -192,9 +196,9 @@ export const TopBar: React.FC = () => {
               draft.project.name = e.target.value;
             }, false)
           }
-          placeholder="Project name"
+          placeholder={t("app.projectNamePlaceholder")}
         />
-        {dirty && <span className="badge amber">Unsaved</span>}
+        {dirty && <span className="badge amber">{t("app.unsaved")}</span>}
 
         <select
           className="target-select"
@@ -204,51 +208,80 @@ export const TopBar: React.FC = () => {
             setSelection({ kind: "target" });
             focusOrOpenPanel("inspector");
           }}
-          title="Active Video Model Compilation Target"
+          title={t("app.targetTooltip")}
         >
           {targets.map((target) => (
             <option key={target.id} value={target.id}>
-              Target: {target.name}
+              {t("app.targetPrefix", { name: target.name })}
             </option>
           ))}
         </select>
 
-        <div className="workspace-pill-bar" title="Switch Premiere-style Workspace Layout">
-          {WORKSPACE_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              className={`workspace-pill ${presetId === preset.id ? "active" : ""}`}
-              onClick={() => {
-                applyPreset(preset.id);
-                setStatusMessage(`Switched workspace layout to "${preset.label}".`);
-              }}
-              title={preset.description}
-            >
-              {preset.label}
-            </button>
-          ))}
+        <div className="workspace-pill-bar" title={t("app.workspaceTooltip")}>
+          {WORKSPACE_PRESETS.map((preset) => {
+            const label = t(`preset.${preset.id}.label` as TranslationKey);
+            const desc = t(`preset.${preset.id}.desc` as TranslationKey);
+            return (
+              <button
+                key={preset.id}
+                className={`workspace-pill ${presetId === preset.id ? "active" : ""}`}
+                onClick={() => {
+                  applyPreset(preset.id);
+                  setStatusMessage(t("status.switchedLayout", { label }));
+                }}
+                title={desc}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div className="topbar-group">
+        <div className="locale-picker" title={t("app.uiLangTooltip")}>
+          <Globe size={13} className="muted" />
+          <select
+            className="compact-select"
+            value={locale}
+            onChange={(e) => {
+              const nextLocale = e.target.value as LocaleId;
+              setLocale(nextLocale);
+              const found = locales.find((l) => l.id === nextLocale);
+              if (found?.status === "placeholder") {
+                setStatusMessage(t("app.uiLangPlaceholderNote", { lang: found.nativeName }));
+              } else {
+                setStatusMessage(t("status.localeSwitched", { name: found?.nativeName ?? nextLocale }));
+              }
+            }}
+          >
+            {locales.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.nativeName}
+                {item.badge ? ` (${item.badge})` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div ref={panelsMenuRef} className="popover-anchor">
-          <button onClick={() => setPanelsOpen((v) => !v)} title="Show / Hide Panels & Reset Layout">
+          <button onClick={() => setPanelsOpen((v) => !v)} title={t("app.panelsTooltip")}>
             <LayoutGrid size={13} />
-            Panels
+            {t("app.panels")}
           </button>
           {panelsOpen && (
             <div className="popover-menu">
               <div className="popover-header">
-                <span>Toggle Panels</span>
+                <span>{t("app.togglePanels")}</span>
                 <button
                   className="ghost"
                   style={{ padding: "2px 6px", fontSize: 11 }}
                   onClick={() => {
                     resetLayout();
-                    setStatusMessage("Reset current workspace layout.");
+                    setStatusMessage(t("status.resetLayout"));
                   }}
                 >
-                  <RotateCcw size={11} /> Reset
+                  <RotateCcw size={11} /> {t("app.resetLayout")}
                 </button>
               </div>
               {ALL_PANEL_IDS.map((panelId) => {
@@ -260,13 +293,11 @@ export const TopBar: React.FC = () => {
                     onClick={() => togglePanel(panelId)}
                   >
                     <span className="popover-check">{isOpen ? <Check size={12} /> : null}</span>
-                    <span>{PANEL_CATALOG[panelId].title}</span>
+                    <span>{t(`panel.${panelId}.title` as TranslationKey)}</span>
                   </button>
                 );
               })}
-              <div className="popover-footer">
-                Drag any tab to split or stack · Press <code>`</code> to maximize active panel
-              </div>
+              <div className="popover-footer">{t("app.panelsHint")}</div>
             </div>
           )}
         </div>
@@ -278,7 +309,7 @@ export const TopBar: React.FC = () => {
           max={60}
           step={0.5}
           value={project.project.durationSeconds}
-          title="Project Duration (seconds)"
+          title={t("app.durationTooltip")}
           onChange={(e) => {
             const val = Math.max(0.5, Math.min(60, Number(e.target.value) || 5));
             mutateProject((draft) => {
@@ -298,7 +329,7 @@ export const TopBar: React.FC = () => {
               draft.project.aspectRatio = e.target.value as AspectRatio;
             })
           }
-          title="Aspect Ratio"
+          title={t("app.aspectRatioTooltip")}
         >
           {ASPECT_OPTIONS.map((ar) => (
             <option key={ar} value={ar}>
@@ -315,33 +346,30 @@ export const TopBar: React.FC = () => {
               draft.project.promptLanguage = e.target.value as PromptLanguage;
             })
           }
-          title="Compiled Prompt Language"
+          title={t("app.promptLangTooltip")}
         >
-          <option value="en">EN</option>
-          <option value="zh">中文</option>
+          <option value="zh">提示词:中文</option>
+          <option value="en">Prompt:EN</option>
         </select>
 
-        <button onClick={undo} disabled={past.length === 0} title="Undo (Ctrl+Z)">
+        <button onClick={undo} disabled={past.length === 0} title={t("app.undo")}>
           <Undo2 size={13} />
         </button>
-        <button onClick={redo} disabled={future.length === 0} title="Redo (Ctrl+Shift+Z)">
+        <button onClick={redo} disabled={future.length === 0} title={t("app.redo")}>
           <Redo2 size={13} />
         </button>
 
-        <button onClick={newBlankProject} title="New Blank Project">
+        <button onClick={newBlankProject} title={t("app.newProject")}>
           <FilePlus2 size={13} />
         </button>
-        <button onClick={loadDemoProject} title="Load Demo Project">
+        <button onClick={loadDemoProject} title={t("app.loadDemo")}>
           <Wand2 size={13} />
         </button>
-        <button
-          onClick={handleOpen}
-          title="Open / Import (.larkspur, .json, .h3proj, .yaml, .srt, .vtt, .fountain, .edl, .otio)"
-        >
+        <button onClick={handleOpen} title={t("app.importTooltip")}>
           <FolderOpen size={13} />
-          Import
+          {t("app.import")}
         </button>
-        <button onClick={handleSave} title="Save Project (.larkspur.json / .larkspur / .yaml)">
+        <button onClick={handleSave} title={t("app.save")}>
           <Save size={13} />
         </button>
 
@@ -349,16 +377,16 @@ export const TopBar: React.FC = () => {
           <button
             className="primary"
             onClick={() => setExportOpen((v) => !v)}
-            title="Export in multiple project, deliverable, subtitle, screenplay, and NLE formats"
+            title={t("app.exportTooltip")}
           >
             <Download size={13} />
-            Export
+            {t("app.export")}
             <ChevronDown size={12} />
           </button>
           {exportOpen && (
             <div className="popover-menu" style={{ width: 292 }}>
               <div className="popover-header">
-                <span>Deliverables & Prompts</span>
+                <span>{t("app.exportGroupDeliverable")}</span>
               </div>
               {deliverableFormats.map((fmt) => (
                 <button
@@ -367,12 +395,12 @@ export const TopBar: React.FC = () => {
                   onClick={() => void handleExportFormat(fmt.id as ExportFormatId)}
                   title={fmt.description}
                 >
-                  <span>{fmt.label}</span>
+                  <span>{t(`format.${fmt.id}` as TranslationKey)}</span>
                 </button>
               ))}
 
               <div className="popover-header" style={{ marginTop: 6 }}>
-                <span>Project & Portable Archives</span>
+                <span>{t("app.exportGroupProject")}</span>
               </div>
               {projectFormats.map((fmt) => (
                 <button
@@ -381,12 +409,12 @@ export const TopBar: React.FC = () => {
                   onClick={() => void handleExportFormat(fmt.id as ExportFormatId)}
                   title={fmt.description}
                 >
-                  <span>{fmt.label}</span>
+                  <span>{t(`format.${fmt.id}` as TranslationKey)}</span>
                 </button>
               ))}
 
               <div className="popover-header" style={{ marginTop: 6 }}>
-                <span>NLE, Subtitle & Screenplay Exchange</span>
+                <span>{t("app.exportGroupExchange")}</span>
               </div>
               {exchangeFormats.map((fmt) => (
                 <button
@@ -395,7 +423,7 @@ export const TopBar: React.FC = () => {
                   onClick={() => void handleExportFormat(fmt.id as ExportFormatId)}
                   title={fmt.description}
                 >
-                  <span>{fmt.label}</span>
+                  <span>{t(`format.${fmt.id}` as TranslationKey)}</span>
                 </button>
               ))}
             </div>

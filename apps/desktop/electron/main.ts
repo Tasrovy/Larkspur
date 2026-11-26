@@ -42,7 +42,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1120,
     minHeight: 700,
     backgroundColor: "#0b0e14",
-    title: "Larkspur — Video Prompt Studio",
+    title: "Larkspur — 视频提示词编排工作室",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,

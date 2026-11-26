@@ -3,6 +3,7 @@ import { Pause, Play, Plus, SkipBack, ZoomIn, ZoomOut } from "lucide-react";
 import type { ClipKind, TimelineClip, TimelineTrack } from "@larkspur/ir";
 import { useProjectStore } from "../store/useProjectStore";
 import { useLayoutStore } from "../layout/useLayoutStore";
+import { useI18n } from "../i18n/useI18nStore";
 
 function packLanes(clips: TimelineClip[]): Map<string, number> {
   const sorted = [...clips].sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
@@ -45,6 +46,7 @@ function magneticSnap(value: number, anchors: number[], threshold = 0.14, gridSt
 }
 
 export const TimelineStage: React.FC = () => {
+  const { t } = useI18n();
   const {
     project,
     selection,
@@ -72,7 +74,6 @@ export const TimelineStage: React.FC = () => {
   const pxPerSecond = timelineZoom;
   const totalWidth = Math.max(640, Math.ceil(duration * pxPerSecond) + 120);
 
-  // Smooth rAF playback loop for the timeline playhead
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
@@ -97,8 +98,8 @@ export const TimelineStage: React.FC = () => {
   const ticks = useMemo(() => {
     const step = pxPerSecond >= 150 ? 0.5 : pxPerSecond >= 75 ? 1 : 2;
     const out: number[] = [];
-    for (let t = 0; t <= duration + 1e-6; t += step) {
-      out.push(Number(t.toFixed(2)));
+    for (let ts = 0; ts <= duration + 1e-6; ts += step) {
+      out.push(Number(ts.toFixed(2)));
     }
     return out;
   }, [duration, pxPerSecond]);
@@ -109,8 +110,8 @@ export const TimelineStage: React.FC = () => {
     const el = rulerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const t = Math.max(0, Math.min(duration, (clientX - rect.left) / pxPerSecond));
-    setPlayheadSeconds(t);
+    const ts = Math.max(0, Math.min(duration, (clientX - rect.left) / pxPerSecond));
+    setPlayheadSeconds(ts);
   };
 
   const beginRulerScrub = (event: React.PointerEvent) => {
@@ -214,7 +215,10 @@ export const TimelineStage: React.FC = () => {
 
   const handleLaneDoubleClick = (event: React.MouseEvent<HTMLDivElement>, track: TimelineTrack) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const clickedTime = Math.max(0, Math.min(duration - 0.5, Number(((event.clientX - rect.left) / pxPerSecond).toFixed(1))));
+    const clickedTime = Math.max(
+      0,
+      Math.min(duration - 0.5, Number(((event.clientX - rect.left) / pxPerSecond).toFixed(1))),
+    );
     const endTime = Number(Math.min(duration, clickedTime + 2.0).toFixed(1));
     const defaultKind: ClipKind = track.type === "actor" ? "body" : (track.type as ClipKind);
     addClip(track.id, defaultKind, clickedTime, endTime);
@@ -227,18 +231,26 @@ export const TimelineStage: React.FC = () => {
     <section className="timeline-wrapper" onWheel={handleWheel}>
       <div className="timeline-toolbar">
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <button onClick={() => { setIsPlaying(false); setPlayheadSeconds(0); }} title="Jump to Start">
+          <button
+            onClick={() => {
+              setIsPlaying(false);
+              setPlayheadSeconds(0);
+            }}
+            title={t("tl.jumpStart")}
+          >
             <SkipBack size={13} />
           </button>
-          <button className={isPlaying ? "primary" : ""} onClick={togglePlayback} title="Play / Pause (Space)">
+          <button className={isPlaying ? "primary" : ""} onClick={togglePlayback} title={t("tl.playPause")}>
             {isPlaying ? <Pause size={13} /> : <Play size={13} />}
           </button>
-          <span className="timecode-readout" title={`Timecode at ${fps} FPS`}>
+          <span className="timecode-readout" title={t("tl.timecodeTooltip", { fps })}>
             {formatTimecode(playheadSeconds, fps)}
           </span>
           {compileOutcome.compiled && (
             <>
-              <span className="badge accent">{compileOutcome.compiled.segments.length} seg</span>
+              <span className="badge accent">
+                {t("tl.segBadge", { count: compileOutcome.compiled.segments.length })}
+              </span>
               <span className="badge">
                 {compileOutcome.compiled.width}×{compileOutcome.compiled.height} @ {fps}fps
               </span>
@@ -249,9 +261,9 @@ export const TimelineStage: React.FC = () => {
 
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span className="muted" style={{ fontSize: 11 }}>
-            Double-click lane to add · Ctrl+Wheel zoom
+            {t("tl.hint")}
           </span>
-          <button onClick={() => setTimelineZoom(timelineZoom - 24)} title="Zoom Out">
+          <button onClick={() => setTimelineZoom(timelineZoom - 24)} title={t("tl.zoomOut")}>
             <ZoomOut size={13} />
           </button>
           <input
@@ -261,9 +273,9 @@ export const TimelineStage: React.FC = () => {
             value={timelineZoom}
             onChange={(e) => setTimelineZoom(Number(e.target.value))}
             style={{ width: 90, accentColor: "var(--accent)" }}
-            title="Timeline Zoom"
+            title={t("tl.zoomIn")}
           />
-          <button onClick={() => setTimelineZoom(timelineZoom + 24)} title="Zoom In">
+          <button onClick={() => setTimelineZoom(timelineZoom + 24)} title={t("tl.zoomIn")}>
             <ZoomIn size={13} />
           </button>
         </div>
@@ -274,7 +286,7 @@ export const TimelineStage: React.FC = () => {
           <div className="ruler-row">
             <div className="track-label-col">
               <span className="muted" style={{ fontWeight: 600 }}>
-                Tracks
+                {t("tl.tracks")}
               </span>
               <span className="muted" style={{ fontFamily: "var(--font-mono)" }}>
                 0–{duration}s
@@ -285,7 +297,7 @@ export const TimelineStage: React.FC = () => {
               className="ruler-canvas"
               style={{ width: totalWidth, cursor: "ew-resize" }}
               onPointerDown={beginRulerScrub}
-              title="Click or drag to scrub playhead"
+              title={t("tl.rulerTooltip")}
             >
               {segments.map((seg) => {
                 const left = seg.plan.startSeconds * pxPerSecond;
@@ -311,9 +323,9 @@ export const TimelineStage: React.FC = () => {
                   </div>
                 );
               })}
-              {ticks.map((t) => (
-                <div key={t} className="ruler-tick" style={{ left: t * pxPerSecond }}>
-                  {t}s
+              {ticks.map((ts) => (
+                <div key={ts} className="ruler-tick" style={{ left: ts * pxPerSecond }}>
+                  {ts}s
                 </div>
               ))}
               <div className="playhead-cap" style={{ left: playheadLeft }} />
@@ -352,7 +364,7 @@ export const TimelineStage: React.FC = () => {
                         addClip(track.id, defaultKind);
                         focusOrOpenPanel("inspector");
                       }}
-                      title={`Add ${defaultKind} clip`}
+                      title={t("tl.addClip", { kind: defaultKind })}
                     >
                       <Plus size={11} />
                     </button>
@@ -363,9 +375,9 @@ export const TimelineStage: React.FC = () => {
                           addClip(track.id, "speech");
                           focusOrOpenPanel("inspector");
                         }}
-                        title="Add speech clip"
+                        title={t("tl.addSpeech")}
                       >
-                        +Say
+                        {t("tl.addSpeechBtn")}
                       </button>
                     )}
                   </div>
@@ -391,7 +403,7 @@ export const TimelineStage: React.FC = () => {
                           <div
                             className="segment-lock-zone"
                             style={{ left: Math.max(0, left - lockWidth), width: lockWidth }}
-                            title={`Context Lock: ${seg.plan.lockedFrames} frames from previous segment`}
+                            title={t("tl.contextLockTooltip", { frames: seg.plan.lockedFrames })}
                           />
                         )}
                       </React.Fragment>
@@ -428,7 +440,7 @@ export const TimelineStage: React.FC = () => {
                           onPointerDown={(e) => beginDrag(e, track, clip, "resize-left")}
                         />
                         <div className="clip-title">
-                          [{clip.kind}] {clip.content || "(empty)"}
+                          [{clip.kind}] {clip.content || t("tl.emptyClip")}
                         </div>
                         <div className="clip-sub">
                           {clip.startTime.toFixed(1)}s–{clip.endTime.toFixed(1)}s

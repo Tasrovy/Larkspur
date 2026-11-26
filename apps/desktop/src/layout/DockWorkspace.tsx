@@ -24,6 +24,7 @@ import {
   type PanelId,
 } from "./dockTree";
 import { useLayoutStore } from "./useLayoutStore";
+import { useI18n, type TranslationKey } from "../i18n/useI18nStore";
 
 const DND_MIME = "application/x-larkspur-panel";
 
@@ -71,6 +72,7 @@ const DockPaneView: React.FC<{
   renderPanel: (panelId: PanelId) => React.ReactNode;
   canClose: boolean;
 }> = ({ node, renderPanel, canClose }) => {
+  const { t } = useI18n();
   const {
     focusedPanel,
     maximizedPanel,
@@ -133,6 +135,18 @@ const DockPaneView: React.FC<{
     }
   };
 
+  const dropLabel = (zone: DropZone, dragged: PanelId): string => {
+    const panel = t(`panel.${dragged}.short` as TranslationKey);
+    const keyMap: Record<DropZone, TranslationKey> = {
+      center: "dock.dropCenter",
+      left: "dock.dropLeft",
+      right: "dock.dropRight",
+      top: "dock.dropTop",
+      bottom: "dock.dropBottom",
+    };
+    return t(keyMap[zone], { panel });
+  };
+
   return (
     <div
       className={`dock-pane ${isFocused ? "focused" : ""}`}
@@ -149,7 +163,8 @@ const DockPaneView: React.FC<{
       >
         <div className="dock-tabbar-tabs">
           {node.tabs.map((panelId) => {
-            const meta = PANEL_CATALOG[panelId];
+            const title = t(`panel.${panelId}.title` as TranslationKey);
+            const shortTitle = t(`panel.${panelId}.short` as TranslationKey);
             const active = panelId === node.activeTab;
             return (
               <div
@@ -175,10 +190,10 @@ const DockPaneView: React.FC<{
                   setTabDropTarget(panelId);
                 }}
                 onDrop={(e) => handleTabBarDrop(e, panelId)}
-                title={`${meta.title} — Drag to re-dock · Double-click or press \` to maximize`}
+                title={t("dock.tabTooltip", { title })}
               >
                 <PanelIcon panelId={panelId} />
-                <span className="dock-tab-label">{meta.shortTitle}</span>
+                <span className="dock-tab-label">{shortTitle}</span>
                 {canClose && (
                   <button
                     className="dock-tab-close"
@@ -186,7 +201,7 @@ const DockPaneView: React.FC<{
                       e.stopPropagation();
                       closePanel(panelId);
                     }}
-                    title={`Close ${meta.title}`}
+                    title={t("dock.closePanel", { title })}
                   >
                     <X size={11} />
                   </button>
@@ -200,7 +215,7 @@ const DockPaneView: React.FC<{
           <button
             className="dock-icon-btn"
             onClick={() => toggleMaximizePanel(node.activeTab)}
-            title="Maximize / Restore Panel (`)"
+            title={t("dock.maximize")}
           >
             {maximizedPanel === node.activeTab ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
           </button>
@@ -222,11 +237,7 @@ const DockPaneView: React.FC<{
 
         {dropZone && draggingPanel && (
           <div className={`dock-drop-overlay zone-${dropZone}`}>
-            <span className="dock-drop-badge">
-              {dropZone === "center"
-                ? `Stack "${PANEL_CATALOG[draggingPanel].shortTitle}" as tab`
-                : `Dock "${PANEL_CATALOG[draggingPanel].shortTitle}" ${dropZone}`}
-            </span>
+            <span className="dock-drop-badge">{dropLabel(dropZone, draggingPanel)}</span>
           </div>
         )}
       </div>
@@ -239,6 +250,7 @@ const DockSplitView: React.FC<{
   renderPanel: (panelId: PanelId) => React.ReactNode;
   canClose: boolean;
 }> = ({ node, renderPanel, canClose }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const { resizeSplit, equalizeSplit } = useLayoutStore();
   const [activeGutter, setActiveGutter] = useState<number | null>(null);
@@ -291,7 +303,7 @@ const DockSplitView: React.FC<{
               className={`dock-splitter ${isRow ? "vertical" : "horizontal"} ${activeGutter === idx ? "active" : ""}`}
               onPointerDown={(e) => beginResize(e, idx)}
               onDoubleClick={() => equalizeSplit(node.id)}
-              title="Drag to resize · Double-click to equalize"
+              title={t("dock.splitterTooltip")}
             />
           )}
         </React.Fragment>
@@ -312,11 +324,12 @@ const DockNodeView: React.FC<{
 };
 
 export const DockWorkspace: React.FC<DockWorkspaceProps> = ({ renderPanel }) => {
+  const { t } = useI18n();
   const { root, maximizedPanel, toggleMaximizePanel } = useLayoutStore();
   const openCount = collectOpenPanels(root).size;
 
   if (maximizedPanel) {
-    const meta = PANEL_CATALOG[maximizedPanel];
+    const title = t(`panel.${maximizedPanel}.title` as TranslationKey);
     return (
       <div className="dock-workspace">
         <div className="dock-pane focused">
@@ -324,12 +337,19 @@ export const DockWorkspace: React.FC<DockWorkspaceProps> = ({ renderPanel }) => 
             <div className="dock-tabbar-tabs">
               <div className="dock-tab active" onDoubleClick={() => toggleMaximizePanel(maximizedPanel)}>
                 <PanelIcon panelId={maximizedPanel} />
-                <span className="dock-tab-label">{meta.title} (Maximized)</span>
+                <span className="dock-tab-label">
+                  {title}
+                  {t("dock.maximizedSuffix")}
+                </span>
               </div>
             </div>
             <div className="dock-tabbar-actions">
-              <button className="primary" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => toggleMaximizePanel(maximizedPanel)}>
-                <Minimize2 size={11} /> Restore (`)
+              <button
+                className="primary"
+                style={{ padding: "2px 8px", fontSize: 11 }}
+                onClick={() => toggleMaximizePanel(maximizedPanel)}
+              >
+                <Minimize2 size={11} /> {t("dock.restore")}
               </button>
             </div>
           </div>

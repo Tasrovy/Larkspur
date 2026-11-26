@@ -9,8 +9,10 @@ import type {
   StylePriority,
 } from "@larkspur/ir";
 import { useProjectStore } from "../store/useProjectStore";
+import { LOCALE_DICTIONARIES, useI18n, type TranslationKey } from "../i18n/useI18nStore";
 
 export const InspectorPanel: React.FC = () => {
+  const { t } = useI18n();
   const {
     project,
     selection,
@@ -26,6 +28,11 @@ export const InspectorPanel: React.FC = () => {
   const imageAssets = project.assets.filter((a) => a.kind === "image");
   const mediaRefAssets = project.assets.filter((a) => a.kind === "video" || a.kind === "audio");
 
+  const localizedFieldLabel = (key: string, fallback: string): string => {
+    const candidate = `targetField.${key}` as TranslationKey;
+    return candidate in LOCALE_DICTIONARIES["zh-CN"] ? t(candidate) : fallback;
+  };
+
   const renderTargetInspector = () => {
     const currentSettings = {
       ...target.defaultSettings,
@@ -34,17 +41,19 @@ export const InspectorPanel: React.FC = () => {
     return (
       <div>
         <div className="section-title">
-          <span>Target Compiler Settings</span>
+          <span>{t("insp.targetSettings")}</span>
           <span className="badge accent">{target.id}</span>
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
           {target.description}
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 12 }}>
-          <span className="badge">FPS: {target.capabilities.fpsOptions.join("/")}</span>
-          <span className="badge">Step: {target.capabilities.resolutionStep}px</span>
+          <span className="badge">{t("insp.fpsLabel", { fps: target.capabilities.fpsOptions.join("/") })}</span>
+          <span className="badge">{t("insp.stepLabel", { step: target.capabilities.resolutionStep })}</span>
           <span className="badge">
-            Context Lock: {target.capabilities.supportsContextLock ? "Yes" : "No"}
+            {t("insp.contextLock", {
+              val: target.capabilities.supportsContextLock ? t("insp.yes") : t("insp.no"),
+            })}
           </span>
         </div>
 
@@ -52,7 +61,7 @@ export const InspectorPanel: React.FC = () => {
           const val = currentSettings[field.key];
           return (
             <div key={field.key} className="field">
-              <label>{field.label}</label>
+              <label>{localizedFieldLabel(field.key, field.label)}</label>
               {field.type === "select" && (
                 <select
                   value={String(val ?? "")}
@@ -86,7 +95,7 @@ export const InspectorPanel: React.FC = () => {
                     checked={Boolean(val)}
                     onChange={(e) => updateTargetSetting(field.key, e.target.checked)}
                   />
-                  <span className="muted">{field.description || "Enabled"}</span>
+                  <span className="muted">{field.description || t("insp.enabled")}</span>
                 </label>
               )}
               {field.type === "text" && (
@@ -101,7 +110,7 @@ export const InspectorPanel: React.FC = () => {
                   value={String(val ?? "")}
                   onChange={(e) => updateTargetSetting(field.key, e.target.value)}
                 >
-                  <option value="">(None)</option>
+                  <option value="">{t("insp.none")}</option>
                   {project.assets
                     .filter((a) => a.kind === field.assetKind)
                     .map((asset) => (
@@ -129,12 +138,12 @@ export const InspectorPanel: React.FC = () => {
     return (
       <div>
         <div className="section-title">
-          <span>Character Card</span>
+          <span>{t("insp.charCard")}</span>
           <span className="badge accent">{`{${char.actorId}}`}</span>
         </div>
         <div className="field-row">
           <div className="field">
-            <label>Display Name</label>
+            <label>{t("insp.displayName")}</label>
             <input
               type="text"
               value={char.card.name}
@@ -143,14 +152,14 @@ export const InspectorPanel: React.FC = () => {
                   const targetChar = d.characters.find((c) => c.id === charId);
                   if (!targetChar) return;
                   targetChar.card.name = e.target.value;
-                  const track = d.tracks.find((t) => t.type === "actor" && t.ownerId === charId);
-                  if (track) track.name = `${e.target.value || "Unnamed"} (${targetChar.actorId})`;
+                  const track = d.tracks.find((tr) => tr.type === "actor" && tr.ownerId === charId);
+                  if (track) track.name = `${e.target.value || t("lib.unnamed")} (${targetChar.actorId})`;
                 }, false)
               }
             />
           </div>
           <div className="field">
-            <label>Actor Macro ID</label>
+            <label>{t("insp.actorMacro")}</label>
             <input
               type="text"
               value={char.actorId}
@@ -164,7 +173,7 @@ export const InspectorPanel: React.FC = () => {
           </div>
         </div>
         <div className="field">
-          <label>Reference Image Asset</label>
+          <label>{t("insp.refImageAsset")}</label>
           <select
             value={char.referenceAssetId ?? ""}
             onChange={(e) =>
@@ -174,7 +183,7 @@ export const InspectorPanel: React.FC = () => {
               })
             }
           >
-            <option value="">(None)</option>
+            <option value="">{t("insp.none")}</option>
             {imageAssets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -183,7 +192,7 @@ export const InspectorPanel: React.FC = () => {
           </select>
         </div>
         <div className="field">
-          <label>Fixed Appearance Description</label>
+          <label>{t("insp.fixedAppearance")}</label>
           <textarea
             value={char.card.description}
             onChange={(e) =>
@@ -195,7 +204,7 @@ export const InspectorPanel: React.FC = () => {
           />
         </div>
         <div className="field">
-          <label>Identity Preservation Rule</label>
+          <label>{t("insp.preservation")}</label>
           <input
             type="text"
             value={char.card.preservation}
@@ -208,11 +217,11 @@ export const InspectorPanel: React.FC = () => {
           />
         </div>
         <div className="section-title">
-          <span>Idle / Initial State Fallback</span>
+          <span>{t("insp.idleStateTitle")}</span>
         </div>
         <div className="field-row">
           <div className="field">
-            <label>Default Position</label>
+            <label>{t("insp.defaultPos")}</label>
             <input
               type="text"
               value={char.card.defaultPosition}
@@ -225,7 +234,7 @@ export const InspectorPanel: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>Default Pose</label>
+            <label>{t("insp.defaultPose")}</label>
             <input
               type="text"
               value={char.card.defaultPose}
@@ -240,7 +249,7 @@ export const InspectorPanel: React.FC = () => {
         </div>
         <div className="field-row">
           <div className="field">
-            <label>Default Emotion</label>
+            <label>{t("insp.defaultEmotion")}</label>
             <input
               type="text"
               value={char.card.defaultEmotion}
@@ -253,7 +262,7 @@ export const InspectorPanel: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>Style Priority</label>
+            <label>{t("insp.stylePriority")}</label>
             <select
               value={char.card.stylePriority}
               onChange={(e) =>
@@ -263,8 +272,8 @@ export const InspectorPanel: React.FC = () => {
                 })
               }
             >
-              <option value="global">Global Style First</option>
-              <option value="character">Character Style First</option>
+              <option value="global">{t("insp.priorityGlobal")}</option>
+              <option value="character">{t("insp.priorityChar")}</option>
             </select>
           </div>
         </div>
@@ -275,10 +284,10 @@ export const InspectorPanel: React.FC = () => {
   const renderStyleInspector = () => (
     <div>
       <div className="section-title">
-        <span>Global Visual Style</span>
+        <span>{t("insp.globalStyleTitle")}</span>
       </div>
       <div className="field">
-        <label>Style Reference Image</label>
+        <label>{t("insp.styleRefImage")}</label>
         <select
           value={project.style.referenceAssetId ?? ""}
           onChange={(e) =>
@@ -287,7 +296,7 @@ export const InspectorPanel: React.FC = () => {
             })
           }
         >
-          <option value="">(None)</option>
+          <option value="">{t("insp.none")}</option>
           {imageAssets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -297,10 +306,10 @@ export const InspectorPanel: React.FC = () => {
       </div>
       {(
         [
-          ["style", "Visual Style"],
-          ["rendering", "Rendering & Motion Feel"],
-          ["colorPalette", "Color Palette"],
-          ["texture", "Texture & Grain"],
+          ["style", t("insp.styleVisual")],
+          ["rendering", t("insp.styleRendering")],
+          ["colorPalette", t("insp.stylePalette")],
+          ["texture", t("insp.styleTexture")],
         ] as const
       ).map(([key, label]) => (
         <div key={key} className="field">
@@ -321,10 +330,10 @@ export const InspectorPanel: React.FC = () => {
   const renderEnvironmentInspector = () => (
     <div>
       <div className="section-title">
-        <span>Environment Card & Instance</span>
+        <span>{t("insp.envTitle")}</span>
       </div>
       <div className="field">
-        <label>Environment Name</label>
+        <label>{t("insp.envName")}</label>
         <input
           type="text"
           value={project.environment.card.name}
@@ -336,7 +345,7 @@ export const InspectorPanel: React.FC = () => {
         />
       </div>
       <div className="field">
-        <label>Environment Reference Image</label>
+        <label>{t("insp.envRefImage")}</label>
         <select
           value={project.environment.referenceAssetId ?? ""}
           onChange={(e) =>
@@ -345,7 +354,7 @@ export const InspectorPanel: React.FC = () => {
             })
           }
         >
-          <option value="">(None)</option>
+          <option value="">{t("insp.none")}</option>
           {imageAssets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -354,7 +363,7 @@ export const InspectorPanel: React.FC = () => {
         </select>
       </div>
       <div className="field">
-        <label>Location</label>
+        <label>{t("insp.envLocation")}</label>
         <textarea
           value={project.environment.card.location}
           onChange={(e) =>
@@ -365,7 +374,7 @@ export const InspectorPanel: React.FC = () => {
         />
       </div>
       <div className="field">
-        <label>Time & Weather</label>
+        <label>{t("insp.envWeather")}</label>
         <input
           type="text"
           value={project.environment.instance.timeWeatherOverride || project.environment.card.defaultTimeWeather}
@@ -377,7 +386,7 @@ export const InspectorPanel: React.FC = () => {
         />
       </div>
       <div className="field">
-        <label>Background Details</label>
+        <label>{t("insp.envBackground")}</label>
         <textarea
           value={project.environment.card.defaultBackground}
           onChange={(e) =>
@@ -388,7 +397,7 @@ export const InspectorPanel: React.FC = () => {
         />
       </div>
       <div className="field">
-        <label>Atmosphere</label>
+        <label>{t("insp.envAtmosphere")}</label>
         <input
           type="text"
           value={project.environment.instance.atmosphereOverride || project.environment.card.defaultAtmosphere}
@@ -408,11 +417,11 @@ export const InspectorPanel: React.FC = () => {
     return (
       <div>
         <div className="section-title">
-          <span>Media Asset</span>
+          <span>{t("insp.assetTitle")}</span>
           <span className="badge">{asset.kind}</span>
         </div>
         <div className="field">
-          <label>Name</label>
+          <label>{t("insp.assetName")}</label>
           <input
             type="text"
             value={asset.name}
@@ -425,7 +434,7 @@ export const InspectorPanel: React.FC = () => {
           />
         </div>
         <div className="field">
-          <label>Path (Relative or Local Path)</label>
+          <label>{t("insp.assetPath")}</label>
           <input
             type="text"
             value={asset.path}
@@ -438,7 +447,7 @@ export const InspectorPanel: React.FC = () => {
           />
         </div>
         <div className="field">
-          <label>Notes</label>
+          <label>{t("insp.assetNotes")}</label>
           <textarea
             value={asset.notes ?? ""}
             onChange={(e) =>
@@ -454,22 +463,22 @@ export const InspectorPanel: React.FC = () => {
   };
 
   const renderClipInspector = (trackId: string, clipId: string) => {
-    const track = project.tracks.find((t) => t.id === trackId);
+    const track = project.tracks.find((tr) => tr.id === trackId);
     const clip = track?.clips.find((c) => c.id === clipId);
     if (!track || !clip) return renderTargetInspector();
 
     return (
       <div>
         <div className="section-title">
-          <span>Clip · {track.name}</span>
+          <span>{t("insp.clipTitle", { track: track.name })}</span>
           <button className="danger" onClick={() => deleteClip(trackId, clipId)}>
-            <Trash2 size={12} /> Delete
+            <Trash2 size={12} /> {t("insp.delete")}
           </button>
         </div>
 
         <div className="field-row">
           <div className="field">
-            <label>Start (s)</label>
+            <label>{t("insp.startSec")}</label>
             <input
               type="number"
               min={0}
@@ -480,7 +489,7 @@ export const InspectorPanel: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label>End (s)</label>
+            <label>{t("insp.endSec")}</label>
             <input
               type="number"
               min={0.1}
@@ -499,7 +508,7 @@ export const InspectorPanel: React.FC = () => {
         {track.type === "actor" && (
           <div className="field-row">
             <div className="field">
-              <label>Action Kind</label>
+              <label>{t("insp.actionKind")}</label>
               <select
                 value={clip.kind}
                 onChange={(e) => {
@@ -509,7 +518,7 @@ export const InspectorPanel: React.FC = () => {
                     speech:
                       nextKind === "speech"
                         ? clip.speech ?? {
-                            language: "English",
+                            language: "Chinese",
                             variant: "",
                             accent: "",
                             pronunciation: "",
@@ -520,21 +529,21 @@ export const InspectorPanel: React.FC = () => {
                   });
                 }}
               >
-                <option value="body">body (Primary Action)</option>
-                <option value="expression">expression</option>
-                <option value="gaze">gaze</option>
-                <option value="speech">speech (Dialogue)</option>
+                <option value="body">{t("insp.kindBody")}</option>
+                <option value="expression">{t("insp.kindExpression")}</option>
+                <option value="gaze">{t("insp.kindGaze")}</option>
+                <option value="speech">{t("insp.kindSpeech")}</option>
               </select>
             </div>
             <div className="field">
-              <label>Segment Continuity</label>
+              <label>{t("insp.continuity")}</label>
               <select
                 value={clip.continuityMode ?? "full"}
                 onChange={(e) => updateClip(trackId, clipId, { continuityMode: e.target.value as ContinuityMode })}
               >
-                <option value="full">full (Lock Video + Audio)</option>
-                <option value="audio">audio (Lock Audio Only)</option>
-                <option value="off">off (Fresh Cut)</option>
+                <option value="full">{t("insp.contFull")}</option>
+                <option value="audio">{t("insp.contAudio")}</option>
+                <option value="off">{t("insp.contOff")}</option>
               </select>
             </div>
           </div>
@@ -542,12 +551,12 @@ export const InspectorPanel: React.FC = () => {
 
         {track.type === "actor" && (
           <div className="field">
-            <label>Target Actor (Optional)</label>
+            <label>{t("insp.targetActor")}</label>
             <select
               value={clip.targetActorId ?? ""}
               onChange={(e) => updateClip(trackId, clipId, { targetActorId: e.target.value || null })}
             >
-              <option value="">(None)</option>
+              <option value="">{t("insp.none")}</option>
               {project.characters
                 .filter((c) => c.id !== track.ownerId)
                 .map((c) => (
@@ -561,21 +570,21 @@ export const InspectorPanel: React.FC = () => {
 
         {clip.kind === "audio" && (
           <div className="field">
-            <label>Audio Type</label>
+            <label>{t("insp.audioType")}</label>
             <select
               value={clip.audioType ?? "ambient"}
               onChange={(e) => updateClip(trackId, clipId, { audioType: e.target.value as AudioCategory })}
             >
-              <option value="ambient">ambient (Soundscape)</option>
-              <option value="sfx">sfx (Sound Effect)</option>
-              <option value="music">music (Non-Diegetic Score)</option>
-              <option value="dialogue">dialogue</option>
+              <option value="ambient">{t("insp.audioAmbient")}</option>
+              <option value="sfx">{t("insp.audioSfx")}</option>
+              <option value="music">{t("insp.audioMusic")}</option>
+              <option value="dialogue">{t("insp.audioDialogue")}</option>
             </select>
           </div>
         )}
 
         <div className="field">
-          <label>{clip.kind === "speech" ? "Spoken Line" : "Director Instruction (supports {actor_1} macros)"}</label>
+          <label>{clip.kind === "speech" ? t("insp.spokenLine") : t("insp.directorInstruction")}</label>
           <textarea
             value={clip.content}
             onChange={(e) => updateClip(trackId, clipId, { content: e.target.value }, false)}
@@ -586,7 +595,7 @@ export const InspectorPanel: React.FC = () => {
           <>
             <div className="field-row">
               <div className="field">
-                <label>Language</label>
+                <label>{t("insp.speechLang")}</label>
                 <input
                   type="text"
                   value={clip.speech.language}
@@ -596,7 +605,7 @@ export const InspectorPanel: React.FC = () => {
                 />
               </div>
               <div className="field">
-                <label>Speech Mode</label>
+                <label>{t("insp.speechMode")}</label>
                 <select
                   value={clip.speech.speechType}
                   onChange={(e) =>
@@ -605,13 +614,13 @@ export const InspectorPanel: React.FC = () => {
                     })
                   }
                 >
-                  <option value="on-screen">on-screen</option>
-                  <option value="off-screen voiceover">off-screen voiceover</option>
+                  <option value="on-screen">{t("insp.speechOnScreen")}</option>
+                  <option value="off-screen voiceover">{t("insp.speechVoiceover")}</option>
                 </select>
               </div>
             </div>
             <div className="field">
-              <label>Delivery / Tone</label>
+              <label>{t("insp.speechDelivery")}</label>
               <input
                 type="text"
                 value={clip.speech.delivery}
@@ -624,7 +633,7 @@ export const InspectorPanel: React.FC = () => {
         )}
 
         <div className="field">
-          <label>Quality / Constraint (Optional)</label>
+          <label>{t("insp.quality")}</label>
           <input
             type="text"
             value={clip.quality}
@@ -633,7 +642,7 @@ export const InspectorPanel: React.FC = () => {
         </div>
 
         <div className="field">
-          <label>Result / End State (Carried into next segment)</label>
+          <label>{t("insp.result")}</label>
           <input
             type="text"
             value={clip.result}
@@ -642,10 +651,10 @@ export const InspectorPanel: React.FC = () => {
         </div>
 
         <div className="section-title">
-          <span>Semantic Media Reference</span>
+          <span>{t("insp.semanticMediaTitle")}</span>
         </div>
         <div className="field">
-          <label>Reference Video / Audio Asset</label>
+          <label>{t("insp.refMediaAsset")}</label>
           <select
             value={clip.reference?.assetId ?? ""}
             onChange={(e) => {
@@ -665,7 +674,7 @@ export const InspectorPanel: React.FC = () => {
               });
             }}
           >
-            <option value="">(None)</option>
+            <option value="">{t("insp.none")}</option>
             {mediaRefAssets.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({a.kind})

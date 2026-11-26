@@ -9,8 +9,10 @@ import { DockWorkspace } from "./layout/DockWorkspace";
 import type { PanelId } from "./layout/dockTree";
 import { useLayoutStore } from "./layout/useLayoutStore";
 import { useProjectStore } from "./store/useProjectStore";
+import { useI18n, type TranslationKey } from "./i18n/useI18nStore";
 
 export const App: React.FC = () => {
+  const { t, descriptor } = useI18n();
   const {
     project,
     statusMessage,
@@ -117,7 +119,7 @@ export const App: React.FC = () => {
           }
           return;
         } catch (err) {
-          setStatusMessage(`Drop import failed (${file.name}): ${err instanceof Error ? err.message : String(err)}`);
+          setStatusMessage(err instanceof Error ? err.message : String(err));
           return;
         }
       }
@@ -125,9 +127,9 @@ export const App: React.FC = () => {
 
     if (addedMediaCount > 0) {
       focusOrOpenPanel("assets");
-      setStatusMessage(`Imported ${addedMediaCount} media asset(s) via drag & drop.`);
+      setStatusMessage(t("status.droppedMedia", { count: addedMediaCount }));
     } else {
-      setStatusMessage(`Unsupported file dropped: ${files[0].name}`);
+      setStatusMessage(t("status.unsupportedDrop", { name: files[0].name }));
     }
   };
 
@@ -154,6 +156,9 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const presetLabel = t(`preset.${presetId}.label` as TranslationKey);
+  const focusedLabel = t(`panel.${focusedPanel}.short` as TranslationKey);
+
   return (
     <div
       className="studio-shell"
@@ -162,26 +167,29 @@ export const App: React.FC = () => {
       onDrop={(e) => void handleWindowDrop(e)}
     >
       <TopBar />
+      {descriptor.status === "placeholder" && (
+        <div className="locale-placeholder-banner">
+          {t("app.uiLangPlaceholderNote", { lang: descriptor.nativeName })}
+        </div>
+      )}
       <main className="workspace-main">
         <DockWorkspace renderPanel={renderPanel} />
       </main>
       <footer className="statusbar">
         <span>{statusMessage}</span>
         <span>
-          {window.larkspur ? "Electron Desktop" : "Web Preview"} · Layout: {presetId} · Active: {focusedPanel} ·
-          Target: {activeTargetId}
-          {filePath ? ` · ${filePath}` : ""} · Drop files to import
+          {window.larkspur ? t("app.runtimeDesktop") : t("app.runtimeWeb")} ·{" "}
+          {t("app.statusLayout", { preset: presetLabel })} · {t("app.statusActive", { panel: focusedLabel })} ·{" "}
+          {t("app.statusTarget", { target: activeTargetId })}
+          {filePath ? ` · ${filePath}` : ""} · {t("app.statusDropHint")}
         </span>
       </footer>
 
       {fileDropActive && (
         <div className="global-file-drop-overlay" onDragLeave={() => setFileDropActive(false)}>
           <div className="global-file-drop-card">
-            <strong>Drop files into Larkspur</strong>
-            <span className="muted">
-              Projects (.larkspur, .json, .h3proj, .yaml) · Subtitles/Scripts (.srt, .vtt, .fountain) · NLE (.edl,
-              .otio) · Media (image/video/audio)
-            </span>
+            <strong>{t("app.dropTitle")}</strong>
+            <span className="muted">{t("app.dropDesc")}</span>
           </div>
         </div>
       )}
