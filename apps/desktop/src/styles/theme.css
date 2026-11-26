@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg-0: #0b0e14;
   --bg-1: #121722;
   --bg-2: #192030;
@@ -23,6 +24,79 @@
 
 * {
   box-sizing: border-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(123, 136, 168, 0.32) transparent;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(123, 136, 168, 0.3);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(127, 141, 255, 0.62);
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: rgba(165, 176, 255, 0.85);
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 18px;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  border: 1.5px solid var(--bg-0);
+  margin-top: -4.5px;
+  box-shadow: 0 0 0 2px rgba(127, 141, 255, 0.22);
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+  background: #c7d0ff;
+  box-shadow: 0 0 0 3px rgba(127, 141, 255, 0.35);
 }
 
 html,
@@ -128,16 +202,20 @@ textarea {
 }
 
 .topbar {
-  height: 46px;
+  min-height: 42px;
+  height: auto;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
+  flex-wrap: wrap;
+  row-gap: 5px;
+  column-gap: 8px;
+  padding: 5px 10px;
   background: var(--bg-1);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+  overflow: visible;
+  z-index: 20;
 }
 
 .locale-picker {
@@ -432,8 +510,14 @@ textarea {
   align-items: center;
   gap: 2px;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   min-width: 0;
   height: 100%;
+}
+
+.dock-tabbar-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .dock-tab {

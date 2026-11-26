@@ -272,7 +272,7 @@ export const TimelineStage: React.FC = () => {
             max={320}
             value={timelineZoom}
             onChange={(e) => setTimelineZoom(Number(e.target.value))}
-            style={{ width: 90, accentColor: "var(--accent)" }}
+            style={{ width: 92 }}
             title={t("tl.zoomIn")}
           />
           <button onClick={() => setTimelineZoom(timelineZoom + 24)} title={t("tl.zoomIn")}>

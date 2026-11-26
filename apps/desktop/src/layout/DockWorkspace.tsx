@@ -161,7 +161,14 @@ const DockPaneView: React.FC<{
         }}
         onDrop={(e) => handleTabBarDrop(e)}
       >
-        <div className="dock-tabbar-tabs">
+        <div
+          className="dock-tabbar-tabs"
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+        >
           {node.tabs.map((panelId) => {
             const title = t(`panel.${panelId}.title` as TranslationKey);
             const shortTitle = t(`panel.${panelId}.short` as TranslationKey);
@@ -334,7 +341,14 @@ export const DockWorkspace: React.FC<DockWorkspaceProps> = ({ renderPanel }) => 
       <div className="dock-workspace">
         <div className="dock-pane focused">
           <div className="dock-tabbar">
-            <div className="dock-tabbar-tabs">
+            <div
+          className="dock-tabbar-tabs"
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+        >
               <div className="dock-tab active" onDoubleClick={() => toggleMaximizePanel(maximizedPanel)}>
                 <PanelIcon panelId={maximizedPanel} />
                 <span className="dock-tab-label">
